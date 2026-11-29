@@ -1080,7 +1080,144 @@ const escapar = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
 const MOODS = ['idle', 'rimando', 'hype', 'vitoria', 'derrota'];
 
+// ---------------------------------------------------------------- Robô MC
+// O adversário do treino tem corpo próprio: lata, antena, visor de LED e alto-falante no peito.
+// Mesma grade e mesmas poses do boneco de gente (parado, rimando com microfone, braços pra cima, derrotado).
+
+export const AVATAR_DO_ROBO = 'robo';
+
+function desenharRobo(g, mood, comMic) {
+  const M = { l: '#e2e6f2', b: '#aab1c6', s: '#7a8199' }; // lata
+  const E = { l: '#6d7591', b: '#4a5068', s: '#343849' }; // peças escuras
+  const VISOR = '#16131f';
+  const led = mood === 'derrota' ? '#ff4d4d' : mood === 'vitoria' ? '#ffd21f' : mood === 'rimando' || mood === 'hype' ? '#ff3d7f' : '#25d0f5';
+  const praCima = mood === 'hype' || mood === 'vitoria';
+  // pernas e pés
+  g.r(12, 30, 19, 31, E.b);
+  g.h(30, 12, 19, E.l);
+  g.rr(12, 32, 14, 35, M.b);
+  g.vv(14, 32, 35, M.s);
+  g.hh(33, 12, 14, E.s); // joelho
+  g.rr(10, 36, 14, 38, E.b);
+  g.hh(36, 10, 14, E.l);
+  g.hh(38, 10, 14, E.s);
+  // tronco
+  g.h(19, 14, 17, E.s); // pescoço
+  g.h(18, 14, 17, E.b);
+  g.h(20, 10, 21, M.l);
+  g.r(11, 21, 20, 29, M.b);
+  g.v(20, 21, 29, M.s);
+  g.h(29, 11, 20, M.s);
+  g.v(11, 21, 28, M.l);
+  // alto-falante no peito (equalizador)
+  g.r(13, 22, 18, 27, VISOR);
+  const barras = mood === 'rimando' || mood === 'hype' ? [4, 2, 5, 3, 5, 2] : mood === 'derrota' ? [1, 1, 1, 1, 1, 1] : [2, 3, 2, 4, 3, 2];
+  barras.forEach((h, i) => g.v(13 + i, 28 - h, 27, i % 3 === 0 ? '#25d0f5' : i % 3 === 1 ? '#ffd21f' : '#ff3d7f'));
+  g.pp(12, 28, E.s); // parafusos
+  // braços
+  const braco = (lado) => {
+    const x0 = lado ? 21 : 8;
+    g.r(x0, 21, x0 + 2, 27, M.b);
+    g.v(lado ? x0 : x0 + 2, 21, 27, M.s);
+    g.h(24, x0, x0 + 2, E.b); // cotovelo
+    g.r(x0, 28, x0 + 2, 29, E.b); // garra
+    g.p(x0 + 1, 29, VISOR);
+  };
+  const bracoPraCima = (lado) => {
+    const x0 = lado ? 23 : 6;
+    g.r(lado ? 21 : 8, 19, lado ? 23 : 10, 21, M.b);
+    g.r(x0, 13, x0 + 2, 20, M.b);
+    g.v(lado ? x0 : x0 + 2, 13, 20, M.s);
+    g.h(16, x0, x0 + 2, E.b);
+    g.r(x0, 10, x0 + 2, 12, E.b);
+    g.p(x0 + 1, 10, VISOR);
+  };
+  if (!praCima) {
+    braco(0);
+    if (!comMic) braco(1);
+  }
+  // cabeça quadrada, antena e orelhas de parafuso
+  g.v(15, 1, 4, E.b);
+  g.v(16, 1, 4, E.s);
+  g.r(14, 0, 17, 1, led);
+  g.p(14, 0, '#ffffff');
+  g.r(9, 5, 22, 17, M.b);
+  g.h(5, 9, 22, M.l);
+  g.v(9, 5, 16, M.l);
+  g.v(22, 6, 17, M.s);
+  g.h(17, 9, 22, M.s);
+  g.vv(8, 9, 12, E.b);
+  g.pp(7, 10, E.s);
+  g.pp(7, 11, E.s);
+  // visor com olhos de LED
+  g.r(11, 8, 20, 12, VISOR);
+  if (mood === 'derrota') {
+    for (const x of [12, 17]) {
+      g.p(x, 9, led); g.p(x + 2, 9, led); g.p(x + 1, 10, led); g.p(x, 11, led); g.p(x + 2, 11, led); // X
+    }
+  } else if (mood === 'vitoria') {
+    for (const x of [12, 17]) {
+      g.p(x, 11, led); g.p(x + 1, 10, led); g.p(x + 2, 11, led); // ^ ^
+    }
+  } else if (mood === 'rimando' || mood === 'hype') {
+    // olho bravo: inclinado pra dentro
+    g.r(12, 10, 14, 11, led); g.p(12, 9, led);
+    g.r(17, 10, 19, 11, led); g.p(19, 9, led);
+  } else {
+    g.r(12, 9, 14, 11, led);
+    g.r(17, 9, 19, 11, led);
+    g.p(12, 9, '#ffffff'); g.p(17, 9, '#ffffff');
+  }
+  // boca de grade (abre quando rima)
+  if (mood === 'rimando' || mood === 'hype') {
+    g.r(12, 13, 19, 16, VISOR);
+    for (let x = 12; x <= 19; x += 2) g.v(x, 14, 15, '#ffffff');
+  } else if (mood === 'derrota') {
+    g.h(15, 13, 18, VISOR);
+    g.p(12, 16, VISOR); g.p(19, 16, VISOR);
+  } else {
+    g.r(12, 14, 19, 15, VISOR);
+    for (let x = 13; x <= 19; x += 2) g.p(x, 14, M.l);
+    if (mood === 'vitoria') { g.p(11, 13, VISOR); g.p(20, 13, VISOR); }
+  }
+  // braços que passam na frente
+  if (praCima) {
+    bracoPraCima(0);
+    bracoPraCima(1);
+    if (comMic) {
+      g.p(24, 9, '#2b2833');
+      microfone(g, 23, 6);
+    }
+  } else if (comMic) {
+    g.r(20, 21, 22, 23, M.b);
+    g.h(23, 20, 22, M.s);
+    g.r(22, 19, 24, 22, M.b);
+    g.v(24, 19, 23, M.s);
+    g.r(21, 16, 23, 18, E.b); // garra segurando
+    g.h(18, 21, 23, E.s);
+    g.p(22, 15, '#2b2833');
+    g.p(21, 15, '#2b2833');
+    microfone(g, 19, 13);
+  }
+}
+
+function roboSVG(o) {
+  const mood = MOODS.includes(o.mood) ? o.mood : 'idle';
+  const fundo = novaGrade();
+  fundoDisco(fundo, '#ff3d7f');
+  const g = novaGrade();
+  desenharRobo(g, mood, !!o.mic || mood === 'rimando');
+  contornar(g);
+  if (o.sticker) anelBranco(g);
+  const rosto_ = !!o.rosto;
+  const vb = rosto_ ? '4 0 24 24' : `0 0 ${L} ${A}`;
+  const par = rosto_ ? 'xMidYMid meet' : 'xMidYMax meet';
+  const acess = o.title ? ` role="img" aria-label="${escapar(o.title)}"` : ' aria-hidden="true"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="avatar" viewBox="${vb}" preserveAspectRatio="${par}" shape-rendering="crispEdges"${acess}>${o.title ? `<title>${escapar(o.title)}</title>` : ''}${pintar([fundo, g], !!o.flip)}</svg>`;
+}
+
 export function avatarSVG(cfgEntrada, o = {}) {
+  if (cfgEntrada === AVATAR_DO_ROBO) return roboSVG(o);
   const cfg = normalizar(cfgEntrada);
   const mood = MOODS.includes(o.mood) ? o.mood : 'idle';
   const P = tons(corDe('pele', cfg.pele));

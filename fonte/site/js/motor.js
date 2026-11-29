@@ -307,7 +307,7 @@ export class Motor {
         B,
         rd: 1,
         ws: [0, 0],
-        ini: this.rand() < 0.5 ? 'A' : 'B',
+        ini: opc.ini === 'A' || opc.ini === 'B' ? opc.ini : this.rand() < 0.5 ? 'A' : 'B',
         et: 'intro',
         i: 0,
         fim: this.agora() + DUR.intro,

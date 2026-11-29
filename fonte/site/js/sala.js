@@ -149,7 +149,10 @@ class Base {
       this._vezViva = null;
       // o fim do verso ainda está chegando do reconhecimento de voz: a vez fica "fechando" por uns segundos
       const fala = { k: reg.k, time: reg.time, pid: reg.pid, versos: this.versos.map((v) => v.texto) };
-      this._fechando = { k: reg.k, pid: reg.pid, fim: Date.now(), ate: Date.now() + FECHO, fala };
+      // estava no meio de uma frase na hora do gongo? (aí vale esperar o fim dela antes de julgar)
+      const falando = this._ehMeu(reg.pid) ? !!this._meuParcial : !!this.rascunho;
+      this._meuParcial = '';
+      this._fechando = { k: reg.k, pid: reg.pid, fim: Date.now(), ate: Date.now() + FECHO, fala, falando, n0: fala.versos.length };
       (this._falas = this._falas || []).push(fala);
       this._julgar(reg, fala);
     }
@@ -234,9 +237,9 @@ class Base {
     const m = this.motor;
     const e = this.estado;
     if (!m || !e || !e.cfg.ia || this.iaFora || this._decidido === kRound) return;
-    // espera o fim do último verso chegar antes de olhar o que cada um rimou
+    // espera o fim do último verso chegar antes de olhar o que cada um rimou (só se ele ainda estava falando no gongo)
     const f0 = this._fechando;
-    const esperaFecho = f0 ? Math.max(0, f0.ate - Date.now()) : 0;
+    const esperaFecho = f0 ? (f0.falando ? Math.max(0, f0.ate - Date.now()) : 900) : 0;
     const falas = this._falas || [];
     if (!esperaFecho && !falas.some((f) => f.versos.length)) return;
     this._decidido = kRound;
@@ -247,6 +250,8 @@ class Base {
     }
     if (this.motor !== m || !m.iaDecidindo(kRound)) return;
     await new Promise((r) => setTimeout(r, Math.max(1100, esperaFecho + 300))); // espera o fim do último verso e a medida do microfone
+    // chegou verso atrasado nesse meio-tempo: ainda pode vir mais, espera o tempo de fecho inteiro
+    if (f0 && !f0.falando && f0.fala.versos.length !== f0.n0) await new Promise((r) => setTimeout(r, Math.max(0, f0.ate + 300 - Date.now())));
     const bat = m.e.bat;
     if (this.motor !== m || !bat) return;
     if (!falas.some((f) => f.versos.length)) {
@@ -271,7 +276,11 @@ class Base {
     const e = this.estado;
     if (!m || !e || !e.cfg.ia) return;
     if (!m.iaInicio(reg.k)) return;
-    await new Promise((r) => setTimeout(r, FECHO + 300)); // o fim do verso e a medida do microfone do MC ainda estão chegando
+    // A medida do microfone do MC leva ~1 s pra chegar. Se ele estava no meio de uma frase no gongo (ou chegou
+    // verso atrasado), espera o tempo de fecho inteiro; senão a nota sai logo, pra dar tempo de ler na troca de MC.
+    const f = this._fechando && this._fechando.fala === fala ? this._fechando : null;
+    await new Promise((r) => setTimeout(r, 1200));
+    if (f && (f.falando || fala.versos.length !== f.n0)) await new Promise((r) => setTimeout(r, Math.max(0, f.ate + 300 - Date.now())));
     if (this.motor !== m || !m.e.bat) return;
     const versos = fala.versos;
     const bat = m.e.bat;
@@ -763,6 +772,7 @@ export class SalaOnline extends Base {
     let lista = this._linhas.slice(corte);
     while (lista.length > LINHAS_NA_PRESENCA && JSON.stringify(lista).length > 1200) lista = lista.slice(1);
     this._linhas = lista;
+    this._meuParcial = '';
     this._set({ ln: [k, this._linhas], dg: [k, ''] });
     this._novoVerso(this.pid, this._seq, limpo);
     this._recalcular();
@@ -770,6 +780,7 @@ export class SalaOnline extends Base {
   }
 
   rascunhar(texto) {
+    this._meuParcial = this.minhaVez() ? String(texto || '').trim() : '';
     if (!this.minhaVez()) return;
     const agora = Date.now();
     this._rascunhoPendente = String(texto || '').trim().slice(-MAX_LINHA); // o fim do que está sendo dito (o começo já passou)
@@ -971,12 +982,15 @@ export class SalaLocal extends Base {
       this._seq = 0;
     }
     this._seq += 1;
+    this._meuParcial = '';
     this._novoVerso(dono.pid, this._seq, limpo);
     this.motor.linhas(dono.pid, k, [[this._seq, limpo]]);
     return true;
   }
 
-  rascunhar() {}
+  rascunhar(texto) {
+    this._meuParcial = this.minhaVez() ? String(texto || '').trim() : '';
+  }
 
   passarVez() {
     const vez = this.vez();

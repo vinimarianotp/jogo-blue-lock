@@ -1118,7 +1118,7 @@ h3 {
 }
 
 .placar .lado b {
-  font: 400 clamp(17px, 4.4vw, 26px) / 1 var(--f-cartaz);
+  font: 400 clamp(17px, 4.4vw, 26px) / 1.3 var(--f-cartaz); /* 1.3: sobra altura pro acento (Robô, Você) não ser cortado */
   text-transform: uppercase;
   letter-spacing: 0.02em;
   max-width: 100%;
@@ -1384,6 +1384,21 @@ h3 {
   mask-image: linear-gradient(180deg, transparent 0, #000 30%);
 }
 
+.letreiro.cheio {
+  padding-top: 8px;
+  background: rgba(8, 6, 12, 0.6);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.letreiro.cheio .chamada-etapa {
+  gap: 5px;
+}
+
+.letreiro.cheio .chamada-etapa .grandao {
+  font-size: clamp(32px, 9.5vw, 72px);
+}
+
 .letreiro .verso {
   font: 700 clamp(17px, 4.4vw, 26px) / 1.2 var(--f-texto);
   text-align: center;
@@ -1462,6 +1477,89 @@ h3 {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+
+/* "Nota do jurado": o título treme no batuque e três pontos marcam o suspense */
+.chamada-etapa .grandao.rufando {
+  animation: rufar 0.09s linear infinite;
+}
+
+@keyframes rufar {
+  0% { transform: translate(-1.5px, 1px) rotate(-0.6deg); }
+  50% { transform: translate(1.5px, -1px) rotate(0.6deg); }
+  100% { transform: translate(-1px, -1.5px) rotate(-0.3deg); }
+}
+
+.rufo {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.rufo i {
+  width: 14px;
+  height: 14px;
+  background: var(--amarelo);
+  animation: pulsar 0.45s ease-in-out infinite;
+}
+
+.rufo i:nth-child(2) { animation-delay: 0.15s; background: var(--rosa); }
+.rufo i:nth-child(3) { animation-delay: 0.3s; background: var(--ciano); }
+
+.notas-finais {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 18px);
+  width: 100%;
+  animation: carimbo 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.notas-finais .nota {
+  flex: 0 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 4px;
+  border: 3px solid #3a3350;
+  background: #120e1a;
+  opacity: 0.72;
+}
+
+.notas-finais .nota small {
+  font: 700 12px/1.1 var(--f-texto);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notas-finais .nota b {
+  font: 400 clamp(34px, 10vw, 64px) / 0.9 var(--f-cartaz);
+}
+
+.notas-finais .nota.a b { color: var(--ciano); }
+.notas-finais .nota.b b { color: var(--rosa); }
+
+.notas-finais .nota.levou {
+  opacity: 1;
+  border-color: var(--amarelo);
+  box-shadow: 0 0 0 3px var(--tinta), 0 0 22px rgba(255, 210, 31, 0.35);
+}
+
+.notas-finais .x {
+  align-self: center;
+  font: 400 26px/1 var(--f-cartaz);
+  color: var(--giz);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chamada-etapa .grandao.rufando { animation: none; }
 }
 
 .carimbos {
@@ -1851,6 +1949,20 @@ h3 svg {
   border-radius: 10px;
   padding: 8px 12px;
   font-size: 14px;
+}
+
+.veredito.compacto {
+  gap: 5px;
+}
+
+.veredito.compacto .voto-ia {
+  padding: 5px 10px;
+}
+
+.veredito.compacto .voto-ia span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .voto-ia.a {

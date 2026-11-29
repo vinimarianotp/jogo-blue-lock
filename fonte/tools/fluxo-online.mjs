@@ -89,7 +89,7 @@ await C.keyboard.press('Enter');
 ok((await C.locator('.mesa p').count()) === 1 && (await A.locator('.mesa').count()) + (await B.locator('.mesa').count()) === 0, 'mesa dos jurados: jurado escreve, MC não vê');
 await C.screenshot({ path: 'tools/fotos/on-3-voto-jurado.png' });
 await C.locator('.voto-cartas .btn').first().click();
-await A.waitForSelector('text=vai pra', { timeout: 6000 });
+await A.waitForSelector('text=vai pra', { timeout: 12000 }); // tem o batuque de suspense antes
 ok(true, 'round 1 fechado com o voto do jurado');
 await B.screenshot({ path: 'tools/fotos/on-4-resultado.png' });
 

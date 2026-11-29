@@ -11,7 +11,7 @@ let nos = null;                    // { entradaBeat, busBeat, duck, busFx, maste
 const vol = { geral: 0.9, beat: 1, efeitos: 0.8 };
 const NIVEL_BEAT = 0.42;           // o beat fica abaixo da torcida mesmo com o volume no máximo
 
-const NOMES_SONS = ['grito1', 'grito2', 'grito3', 'delirio', 'buzina', 'gongo', 'scratch', 'aplauso', 'bip', 'vitoria', 'vaia'];
+const NOMES_SONS = ['grito1', 'grito2', 'grito3', 'delirio', 'buzina', 'gongo', 'scratch', 'aplauso', 'bip', 'vitoria', 'vaia', 'rufar'];
 const brutos = new Map();          // nome -> ArrayBuffer (baixado, ainda não decodificado)
 const buffers = new Map();         // nome -> AudioBuffer
 let carregando = null;
@@ -286,6 +286,26 @@ function somSintetico(nome, volume, tom) {
       g.gain.setValueAtTime(0.5 * volume, t); g.gain.setValueAtTime(0.5 * volume, t + 0.38);
       g.gain.linearRampToValueAtTime(0.0001, t + 0.46);
       s.connect(bp); bp.connect(g); g.connect(nos.busFx); s.start(t); s.stop(t + 0.5);
+      return true;
+    }
+    if (nome === 'rufar') {
+      // batuque de suspense: toques de caixa cada vez mais juntos e uma pancada no fim (2,1 s)
+      ruidoVivo = ruidoVivo || bufferRuido(ctx, 2);
+      const toque = (quando, forca, grave) => {
+        const s = ctx.createBufferSource(); s.buffer = ruidoVivo;
+        const f = ctx.createBiquadFilter(); f.type = grave ? 'lowpass' : 'bandpass'; f.frequency.value = grave ? 220 : 1900; f.Q.value = grave ? 0.7 : 1.2;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(forca * volume, quando);
+        g.gain.exponentialRampToValueAtTime(0.0001, quando + (grave ? 0.5 : 0.07));
+        s.connect(f); f.connect(g); g.connect(nos.busFx); s.start(quando, Math.random()); s.stop(quando + (grave ? 0.55 : 0.09));
+      };
+      let q = 0;
+      while (q < 1.95) {
+        toque(t + q, 0.12 + 0.28 * (q / 1.95), false);
+        q += 0.09 - 0.05 * (q / 1.95);
+      }
+      toque(t + 2.08, 0.9, true);
+      toque(t + 2.08, 0.5, false);
       return true;
     }
     if (nome === 'buzina') return buzinaSintetica(volume);

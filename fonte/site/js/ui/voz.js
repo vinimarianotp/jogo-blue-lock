@@ -177,7 +177,7 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
  * Passar a vez custa ponto, então não pode acontecer sem querer: o botão é pequeno, fica longe de onde
  * estava o microfone e só vale no segundo toque.
  */
-function PassarAVez({ aoPassar }) {
+function PassarAVez({ aoPassar, rotulos }) {
   const [armado, setArmado] = useState(false);
   const t = useRef(null);
   useEffect(() => () => clearTimeout(t.current), []);
@@ -190,14 +190,14 @@ function PassarAVez({ aoPassar }) {
     setArmado(true);
     t.current = setTimeout(() => setArmado(false), 3000);
   };
-  return html`<button type="button" class=${'btn pequeno passar-botao ' + (armado ? 'rosa' : 'fantasma')} onClick=${tocar}>${armado ? 'Toque de novo pra passar (perde ponto)' : 'Passar a vez'}</button>`;
+  return html`<button type="button" class=${'btn pequeno passar-botao ' + (armado ? 'rosa' : 'fantasma')} onClick=${tocar}>${armado ? (rotulos && rotulos[1]) || 'Toque de novo pra passar (perde ponto)' : (rotulos && rotulos[0]) || 'Passar a vez'}</button>`;
 }
 
 /**
  * O botão grandão de falar, com o que o jogo está ouvindo logo embaixo.
  * espera = texto de quem ainda vai rimar ("sua vez em 3 s"): o microfone abre antes pra não perder a primeira palavra.
  */
-export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera }) {
+export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera, rotulosDePassar }) {
   // mic = { abrir(), aberto } quando o aparelho tem microfone de verdade (site): a voz vai ao vivo pra sala
   const tocar = () => {
     voz.alternar(); // o ditado tem que nascer direto do toque
@@ -208,7 +208,7 @@ export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera }) {
     // sem legenda automática neste navegador, mas a voz vai ao vivo
     return html`<div class="voz">
       ${mic.aberto
-        ? html`<p class="no-ar-linha grande"><i></i> ${espera ? 'Microfone aberto · ' + espera : 'No ar: a sala está te ouvindo'}</p>${aoPassar && !espera && html`<${PassarAVez} aoPassar=${aoPassar} />`}`
+        ? html`<p class="no-ar-linha grande"><i></i> ${espera ? 'Microfone aberto · ' + espera : 'No ar: a sala está te ouvindo'}</p>${aoPassar && !espera && html`<${PassarAVez} aoPassar=${aoPassar} rotulos=${rotulosDePassar} />`}`
         : html`<button type="button" class="btn mic-botao" onClick=${() => mic.abrir()}><${Icone} n="mic" /> ${espera ? 'Abrir o microfone' : 'Toque e rime'}</button>`}
       <p class="ouvindo">Este navegador não faz legenda: a galera te ouve, mas o jogo não conta as rimas. No Chrome conta.</p>
     </div>`;
@@ -239,7 +239,7 @@ export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera }) {
   if (aoPassar && voz.noAr) {
     return html`<div class="voz">
       <p class="no-ar-linha grande"><i></i> No ar: ${rabo(voz.parcial) || 'solta o verso'}</p>
-      <${PassarAVez} aoPassar=${aoPassar} />
+      <${PassarAVez} aoPassar=${aoPassar} rotulos=${rotulosDePassar} />
     </div>`;
   }
   return html`<div class="voz">

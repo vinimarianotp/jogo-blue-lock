@@ -2,7 +2,9 @@
 import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, usePerfil, avisar, irPara } from './ui/base.js';
 import { perfil, nivelDe, PAPEIS } from './perfil.js';
 import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js';
-import { SalaTela, ligarSons, ligarPerfil } from './ui/sala.js';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js';
+import { SalaRobo } from './sala-robo.js';
+import { guarda } from './plataforma.js';
 import { SkinTela } from './ui/skin.js';
 import { PontosTela } from './ui/pontos.js';
 import { DicionarioTela } from './ui/dicionario.js';
@@ -17,7 +19,7 @@ const lerRota = () => {
     const codigo = h.slice(5);
     return CODIGO_OK.test(codigo) ? { tela: 'sala', codigo } : { tela: 'inicio' };
   }
-  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local'].includes(h) ? h : 'inicio' };
+  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo'].includes(h) ? h : 'inicio' };
 };
 
 // ------------------------------------------------------------------ início
@@ -200,6 +202,7 @@ function App() {
   const [online, setOnline] = useState(null);
   const [sala, setSala] = useState(null);
   const [local, setLocal] = useState(null);
+  const [robo, setRobo] = useState(null); // palco contra o Robô MC
   const criando = useRef('');
   const p = usePerfil();
 
@@ -224,7 +227,7 @@ function App() {
   }, []);
 
   // trilha e pontos seguem a sala que estiver na tela
-  const ativa = rota.tela === 'local' ? local : rota.tela === 'sala' && sala && sala.codigo === rota.codigo ? sala : null;
+  const ativa = rota.tela === 'robo' ? robo : rota.tela === 'local' ? local : rota.tela === 'sala' && sala && sala.codigo === rota.codigo ? sala : null;
   useEffect(() => {
     if (!ativa) {
       pararBeat({ fade: 200 });
@@ -232,12 +235,28 @@ function App() {
     }
     const a = ligarSons(ativa);
     const b = ligarPerfil(ativa);
+    // o palco do Robô só começa depois dos sons ligados (senão a chamada do round sai muda)
+    if (ativa.contraRobo && ativa.estado.fase !== 'batalha') ativa.iniciarBatalha();
     return () => {
       a();
       b();
       pararBeat({ fade: 200 });
     };
   }, [ativa]);
+
+  // Entrou no palco do Robô: monta a batalha com o que foi escolhido no treino. Saiu: desmonta.
+  useEffect(() => {
+    if (rota.tela === 'robo' && !robo) {
+      const c = guarda.ler('robo', {});
+      const d = perfil.d;
+      const nova = new SalaRobo({ nome: d.nome || 'Você', avatar: d.avatar, seg: c.seg, md: c.md, nivel: c.nivel, beat: c.beat });
+      if (location.search.includes('teste')) window.__sala = nova; // gancho pros roteiros de teste
+      setRobo(nova);
+    } else if (rota.tela !== 'robo' && robo) {
+      robo.sair();
+      setRobo(null);
+    }
+  }, [rota.tela]);
 
   useEffect(() => {
     if (rota.tela === 'local' && !local) {
@@ -278,6 +297,7 @@ function App() {
       ? html`<${SalaTela} sala=${sala} aoSair=${sairDaSala} />`
       : html`<${Entrada} key=${rota.codigo} codigo=${rota.codigo} criando=${criando.current === rota.codigo} online=${online} aoEntrar=${() => entrar(rota.codigo)} aoVoltar=${() => irPara('')} />`;
   } else if (rota.tela === 'local') tela = local ? html`<${SalaTela} sala=${local} aoSair=${sairDoLocal} />` : null;
+  else if (rota.tela === 'robo') tela = robo ? html`<${RoboTela} sala=${robo} />` : null;
   else if (rota.tela === 'treino') tela = html`<${TreinoTela} />`;
   else if (rota.tela === 'skin') tela = html`<${SkinTela} aoMudarPerfil=${mudouPerfil} />`;
   else if (rota.tela === 'pontos') tela = html`<${PontosTela} />`;

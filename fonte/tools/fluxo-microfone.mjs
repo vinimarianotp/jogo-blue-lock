@@ -1,32 +1,39 @@
 // Os três consertos do microfone: (1) o tempo só conta com o microfone ouvindo, (2) o fim do verso que chega
 // atrasado ainda vale, (3) quem vai rimar abre o microfone antes da vez. E o volume do beat vai até 200%.
 // O microfone de mentira demora 1,2 s pra abrir e entrega o fim da fala 1 s depois de parar.
-import { lancar, BASE, preparar, relatorio } from './comum.mjs';
+import { lancar, BASE, WEB, preparar, relatorio } from './comum.mjs';
 const b = await lancar();
 const ok = (c, m) => { console.log((c ? '  ok  ' : 'FALHOU ') + m); if (!c) process.exitCode = 1; };
 const LENTO = 'abre=1200&fecha=1000';
 
-// ------------------------------------------------------------------ Robô MC
+// ------------------------------------------------------------------ Robô MC (no palco)
 {
   const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), '[robo] ');
-  await p.goto(BASE + '?semia=1&' + LENTO + '#treino');
-  await p.getByRole('button', { name: /Começar minha vez/ }).click();
-  await p.waitForTimeout(500);
-  ok((await p.locator('.no-ar-linha.abrindo').count()) === 1 && (await p.locator('.passar-pro-robo').count()) === 0, 'Robô: logo depois do toque avisa "abrindo o microfone" e o tempo ainda não conta');
-  await p.waitForSelector('.passar-pro-robo', { timeout: 4000 });
-  const seg = Number(((await p.locator('.no-ar-linha').innerText()).match(/(\d+) s/) || [])[1]);
-  ok(seg >= 24, 'Robô: o relógio começou cheio quando o microfone abriu (' + seg + ' s)');
-  await p.evaluate(() => window.__ditar('Cheguei pesado nessa quebrada'));
-  await p.waitForTimeout(1800);
-  // está no meio de um verso (ainda sem fechar) e passa a vez: o fim tem que entrar
-  await p.evaluate(() => window.__comecarAFalar('minha rima é braba e sai na madrugada'));
-  await p.locator('.passar-pro-robo').click();
-  await p.waitForSelector('.caderno p.robo', { timeout: 9000 });
-  const meus = (await p.locator('.caderno div').first().innerText()).toLowerCase();
-  ok(/quebrada/.test(meus) && /madrugada/.test(meus), 'Robô: o verso que ainda estava saindo da boca entrou na conta');
+  await p.goto(BASE + '?teste=1&semia=1&' + LENTO + '#treino');
   const vol = p.locator('.volume-beat input').first();
   ok((await vol.getAttribute('max')) === '2', 'treino: o volume do beat vai até 200%');
   ok(Number(await vol.inputValue()) >= 1, 'treino: o beat já vem em 100% (antes vinha em 55%): ' + (await vol.inputValue()));
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.arena');
+  // abre o microfone na chamada do round: quando a vez começa ele já está ouvindo
+  await p.getByRole('button', { name: /Abrir o microfone/ }).click();
+  await p.waitForTimeout(400);
+  ok((await p.locator('.no-ar-linha.abrindo').count()) === 1, 'Robô: logo depois do toque avisa "abrindo o microfone"');
+  await p.waitForFunction(() => window.__sala.minhaVez() && window.__mic() === 'listening', null, { timeout: 9000 });
+  const seg = await p.evaluate(() => Math.round(window.__sala.restante() / 1000));
+  ok(seg >= 23, 'Robô: a vez começou com o microfone já aberto e o relógio cheio (' + seg + ' s)');
+  await p.evaluate(() => window.__ditar('Cheguei pesado nessa quebrada'));
+  await p.waitForTimeout(600);
+  // está no meio de um verso (ainda sem fechar) e passa a vez: o fim tem que entrar e o Robô tem que responder a ele
+  await p.evaluate(() => window.__comecarAFalar('minha rima é braba e sai na madrugada'));
+  await p.getByRole('button', { name: /Terminei/ }).click();
+  await p.getByRole('button', { name: /Toque de novo pra passar pro Robô/ }).click();
+  await p.waitForFunction(() => window.__sala.versos.length >= 2 && window.__sala.versos.every((v) => v.pid === window.__sala.euPid), null, { timeout: 5000, polling: 50 }).catch(() => {});
+  const meus = await p.evaluate(() => window.__sala.versos.map((v) => v.texto.toLowerCase()));
+  ok(meus.length >= 2 && /madrugada/.test(meus[meus.length - 1]), 'Robô: o verso que ainda estava saindo da boca entrou na conta (' + meus.join(' / ') + ')');
+  await p.waitForFunction(() => window.__sala.vezDoRobo() && window.__sala.versos.length >= 2, null, { timeout: 12000 });
+  const dele = await p.evaluate(() => window.__sala.versos.map((v) => v.texto));
+  if (!WEB) ok(/ada\W*$/i.test(dele[1]), 'Robô: ele respondeu na rima em que eu fechei (' + dele[1] + ')'); // no site de teste quem responde é a IA simulada
   await p.close();
 }
 

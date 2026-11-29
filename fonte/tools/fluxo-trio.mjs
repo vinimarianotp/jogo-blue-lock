@@ -17,14 +17,14 @@ for (const [nome, w, h] of [['cel', 390, 844], ['pc', 1280, 800]]) {
   await p.waitForTimeout(900);
   await p.screenshot({ path: `tools/fotos/${nome}-rimas-busca.png` });
   await p.goto(BASE + '#treino');
-  // Robô MC: fala, espera, ele responde sozinho (texto + voz)
-  await falar(p, ['Robô, cheguei pra te desligar da tomada']);
-  await p.waitForTimeout(1700);
-  await p.locator('.passar-pro-robo').click();
-  await p.waitForSelector('.caderno p.robo', { timeout: 9000 });
-  const falou = await p.evaluate(() => window.__falou || '');
-  console.log(falou.length > 20 ? '  ok  robô respondeu sozinho e em voz alta' : 'FALHOU robô não falou');
-  await p.screenshot({ path: `tools/fotos/${nome}-robo.png`, fullPage: true });
+  // Robô MC: a batalha é no palco (roteiro próprio em fluxo-robo.mjs); aqui só a foto da chamada
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.arena');
+  await p.waitForTimeout(900);
+  console.log((await p.locator('.nome-mc').count()) === 2 ? '  ok  palco do Robô abriu com os dois MCs' : 'FALHOU palco do Robô não abriu');
+  await p.screenshot({ path: `tools/fotos/${nome}-robo.png` });
+  await p.getByRole('button', { name: /Sair da batalha/ }).click();
+  await p.waitForSelector('text=Aquece antes da roda');
   await p.getByRole('button', { name: /Soltar o beat/ }).click();
   await p.waitForTimeout(1200);
   await falar(p, ['Treino todo dia pra ficar no ponto', 'Minha rima chega e acerta o conto']);
