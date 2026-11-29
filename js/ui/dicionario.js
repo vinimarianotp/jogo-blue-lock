@@ -1,7 +1,7 @@
 // ui/dicionario.js — dicionário de rimas: digita uma palavra, vê o que rima.
-import { html, useState, useEffect, useRef, avisar } from './base.js';
-import { carregarDicionario, silabas } from '../rima.js';
-import { copiar } from '../plataforma.js';
+import { html, useState, useEffect, useRef, avisar } from './base.js?v=f0873e63';
+import { carregarDicionario, silabas } from '../rima.js?v=f0873e63';
+import { copiar } from '../plataforma.js?v=f0873e63';
 
 let promessa = null;
 export const dicionario = () => (promessa = promessa || carregarDicionario().catch((e) => { promessa = null; throw e; }));

@@ -1,18 +1,18 @@
 // ui/sala.js — a sala: lobby, palco da batalha e chave do campeonato.
-import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js';
-import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js';
-import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js';
-import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js';
-import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js';
-import { LIMITE_DA_SALA } from '../sala.js';
-import { podeJulgar } from '../motor.js';
-import { copiar, usar } from '../plataforma.js';
-import { randomAvatar, encodeAvatar } from '../avatar.js';
-import { Confete, Plateia, Cenario, marcarRima } from './efeitos.js';
-import { mapaDaBatalha } from '../mapas.js';
-import { useVoz, BotaoDeVoz } from './voz.js';
-import { LINK_DA_PAGINA } from '../config.js';
-import { modoDoMic, marcarBriga, ehCelular } from '../mic.js';
+import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js?v=f0873e63';
+import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js?v=f0873e63';
+import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js?v=f0873e63';
+import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js?v=f0873e63';
+import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js?v=f0873e63';
+import { LIMITE_DA_SALA } from '../sala.js?v=f0873e63';
+import { podeJulgar } from '../motor.js?v=f0873e63';
+import { copiar, usar } from '../plataforma.js?v=f0873e63';
+import { randomAvatar, encodeAvatar } from '../avatar.js?v=f0873e63';
+import { Confete, Plateia, Cenario, marcarRima } from './efeitos.js?v=f0873e63';
+import { mapaDaBatalha } from '../mapas.js?v=f0873e63';
+import { useVoz, BotaoDeVoz } from './voz.js?v=f0873e63';
+import { LINK_DA_PAGINA } from '../config.js?v=f0873e63';
+import { modoDoMic, marcarBriga, ehCelular } from '../mic.js?v=f0873e63';
 
 const nomeTime = (sala, bat, t) => {
   if (t === 'A' && bat.nA) return bat.nA;
@@ -616,7 +616,9 @@ function VozDaVez({ sala, voz, espera }) {
   // no celular a legenda e a voz ao vivo brigam pelo microfone: vale uma só (mic.js)
   const modo = modoDoMic(voz.pronto !== false);
   const mic = modo === 'tudo' || modo === 'voz' ? { abrir: () => sala.abrirMic(), aberto: sala.micAberto() } : null;
-  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} soVoz=${modo === 'voz'} espera=${espera} aoPassar=${() => (sala.contraRobo ? sala.terminarVez() : sala.passarVez())} rotulosDePassar=${sala.contraRobo ? ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
+  // no celular, com o microfone já liberado, ele reabre sozinho em cima da hora: até lá mostra "pronto" em vez de botão
+  const armado = !!espera && !!sala._micJaAbriu && ehCelular() && modo !== 'voz';
+  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} soVoz=${modo === 'voz'} armado=${armado} espera=${espera} aoPassar=${() => (sala.contraRobo ? sala.terminarVez() : sala.passarVez())} rotulosDePassar=${sala.contraRobo ? ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
 }
 
 /**
@@ -648,6 +650,21 @@ function useMicDaBatalha(sala) {
   const cedo = ehCelular() && proximo && !minha && sala.restante() > 1600;
   // a pessoa já abriu o microfone nesta sala: fica guardado na sala, pra valer também na revanche e na próxima batalha
   if (voz.noAr || sala.micAberto()) sala._micJaAbriu = true;
+  // Se este navegador já liberou o microfone pro jogo antes, não precisa de toque nenhum: ele abre sozinho na vez.
+  useEffect(() => {
+    if (!rimo || sala._micJaAbriu || sala._perguntouMic) return;
+    sala._perguntouMic = true;
+    try {
+      navigator.permissions.query({ name: 'microphone' }).then(
+        (p) => {
+          if (p && p.state === 'granted') sala._micJaAbriu = true;
+        },
+        () => {},
+      );
+    } catch {
+      /* navegador sem consulta de permissão: segue pelo toque */
+    }
+  }, [rimo]);
   // Legenda aberta mas SURDA: o microfone da página está ouvindo você falar e, em 7 s de vez, não chegou texto
   // nenhum. É a mesma briga pelo microfone, só que sem erro: solta o microfone da página e fica a legenda.
   const noArDesde = useRef(0);

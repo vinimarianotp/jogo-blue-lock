@@ -22,3 +22,11 @@ export const marcarBriga = () => {
 };
 
 export { ehCelular };
+
+/** Este navegador não escreve a rima: diz onde escreve, conforme o aparelho. */
+export function ondeTemLegenda() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'No iPhone a escrita da rima só funciona no Safari (com o Ditado ligado em Ajustes > Geral > Teclado).';
+  if (/android/i.test(ua)) return 'No Android a escrita da rima funciona no Google Chrome (com o app Google ativado).';
+  return 'A escrita da rima funciona no Google Chrome (no Opera GX, Brave e Firefox não).';
+}

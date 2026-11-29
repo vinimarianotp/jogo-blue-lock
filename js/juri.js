@@ -1,6 +1,6 @@
 // juri.js — o Jurado IA: monta o pedido de avaliação de uma vez (verso falado,
 // já transcrito) e as medidas de ritmo que dá pra tirar do texto.
-import { silabas, limpar, analisarVersos } from './rima.js';
+import { silabas, limpar, analisarVersos } from './rima.js?v=f0873e63';
 
 export function contarSilabas(texto) {
   let n = 0;

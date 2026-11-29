@@ -12,6 +12,7 @@
 import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js';
 import { analisarVersos } from './rima.js';
 import { usar, idAleatorio, bytesJson } from './plataforma.js';
+import { anotar } from './diario.js';
 import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe } from './juri.js';
 import { aoBater } from './audio.js';
 import { vozDisponivel, criarVozAoVivo } from './aovivo.js';
@@ -186,6 +187,7 @@ class Base {
     if (!this.voz && this.local && vozDisponivel()) this.voz = criarVozAoVivo({ canal: { emitir() {}, escutar: () => () => {} }, meuPeer: 'local', aoMudar: () => this._avisar() });
     if (!this.voz) return false;
     const ok = await this.voz.ligarMic();
+    anotar('captura', ok ? 'a página abriu o microfone (voz ao vivo)' : 'a página NÃO conseguiu abrir o microfone');
     if (ok && !this.medidor) this.medidor = criarMedidorDeRitmo({ fluxo: this.voz.fluxoDoMic() });
     if (ok) this._micAoVivo(true);
     this._microfoneNoAr();
@@ -199,6 +201,7 @@ class Base {
 
   /** Solta o microfone da página (ele estava brigando com a legenda neste aparelho). */
   soltarMic() {
+    anotar('captura', 'a página soltou o microfone');
     if (this.medidor) {
       this.medidor.encerrar();
       this.medidor = null;

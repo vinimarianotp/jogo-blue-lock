@@ -1006,16 +1006,31 @@
 
   // ======================================================================= ditado
   // A voz vira texto pelo reconhecimento do próprio navegador (Chrome, Edge, Safari).
-  const ERROS_DITADO = { 'not-allowed': 'not_granted', 'service-not-allowed': 'not_granted', 'language-not-supported': 'unavailable' };
+  const ERROS_DITADO = { 'not-allowed': 'not_granted', 'service-not-allowed': 'service_off', 'language-not-supported': 'unavailable' };
   const classeDeDitado = () => {
     const C = W.SpeechRecognition || W.webkitSpeechRecognition;
     return typeof C === 'function' ? C : null;
   };
 
+  /** Conta pra página o que o reconhecedor de voz do aparelho está fazendo (ela anota num diário pro teste do microfone). */
+  const contar = (e, x) => {
+    try {
+      W.dispatchEvent(new W.CustomEvent('bdr:voz', { detail: { e, x: x == null ? '' : String(x) } }));
+    } catch {
+      /* sem eventos: segue sem diário */
+    }
+  };
+
   function criarDitado() {
     const ouv = { parcial: new Set(), final: new Set(), estado: new Set(), problema: new Set() };
-    // No Chrome do Android o resultado "final" de mentira vem com confiança 0, e o de verdade repete a sessão inteira.
-    const android = /android/i.test((W.navigator && W.navigator.userAgent) || '');
+    // No celular (Android e iPhone) o reconhecedor não entrega os resultados como no computador: marca palpite
+    // como "final", repete a frase inteira a cada palavra, às vezes nunca fecha. Lá eu não confio nas marcas dele:
+    // junto tudo numa frase só e fecho o verso eu mesmo, na pausa (ver aoResultadoMovel).
+    const uaDoAparelho = (W.navigator && W.navigator.userAgent) || '';
+    const movel = /android|iphone|ipad|ipod/i.test(uaDoAparelho) || (/macintosh/i.test(uaDoAparelho) && W.navigator && W.navigator.maxTouchPoints > 1);
+    const android = false; // (o caminho antigo do Android saiu: celular agora passa por aoResultadoMovel)
+    const PAUSA_QUE_FECHA = 1000; // ms sem palavra nova = fim do verso
+    const PALAVRAS_DEMAIS = 18; // fala comprida sem respirar: vai fechando o que já assentou
     let estado = 'idle';
     let sessao = null; // reconhecedor no ar
     let quer = false; // a página ainda quer ouvir (o navegador encerra sozinho no silêncio; aí eu religo)
@@ -1048,6 +1063,7 @@
 
     /** Fim de tudo: volta pro idle e acerta as promessas penduradas. */
     function encerrar(reason) {
+      contar('fechou', reason);
       quer = false;
       clearTimeout(religa);
       clearTimeout(guarda);
@@ -1060,7 +1076,70 @@
       if (p) p.ok();
     }
 
+    // ------------------------------------------------------------ celular
+    /** O que já foi dito nesta sessão e ainda não virou verso. */
+    function pendenteDe(s) {
+      const h = s.hipotese || '';
+      const d = s.dito || '';
+      if (!d) return h;
+      if (h.toLowerCase().startsWith(d.toLowerCase())) return h.slice(d.length).trim();
+      // o reconhecedor reescreveu o começo (que já virou verso): vale o que passa do tamanho já entregue
+      if (h.length <= d.length) return '';
+      let c = d.length;
+      if (h[c] !== ' ' && h[c - 1] !== ' ') {
+        const e = h.indexOf(' ', c);
+        c = e < 0 ? h.length : e;
+      }
+      return h.slice(c).trim();
+    }
+
+    /** Fecha como verso o que está pendente (ou, se `guardaFim`, tudo menos as 3 últimas palavras, que ainda podem mudar). */
+    function fecharPendente(s, guardaFim) {
+      clearTimeout(s.pausa);
+      s.pausa = null;
+      const p = pendenteDe(s);
+      if (!p) return;
+      let fecho = p;
+      if (guardaFim) {
+        const w = p.split(' ');
+        fecho = w.slice(0, -3).join(' ');
+        if (!fecho) return;
+      }
+      const sobra = p.slice(fecho.length); // o rabo que continua pendente
+      s.dito = (s.hipotese || '').slice(0, (s.hipotese || '').length - sobra.length).trim();
+      mandarFinal(fecho);
+      mandarParcial(pendenteDe(s));
+    }
+
+    function aoResultadoMovel(s, ev) {
+      const res = (ev && ev.results) || [];
+      // Dobra a lista numa frase só: palpite que só cresce em cima do anterior entra no lugar dele
+      // (é assim que o celular repete "eu", "eu vim", "eu vim pra" como se fossem três resultados).
+      const partes = [];
+      for (let i = 0; i < res.length; i++) {
+        const alt = res[i] && res[i][0];
+        const t = alt ? String(alt.transcript || '').replace(/\s+/g, ' ').trim() : '';
+        if (!t) continue;
+        const ult = partes.length ? partes[partes.length - 1].toLowerCase() : '';
+        const tl = t.toLowerCase();
+        if (ult && tl.startsWith(ult)) partes[partes.length - 1] = t;
+        else if (ult && ult.startsWith(tl)) continue;
+        else partes.push(t);
+      }
+      const nova = partes.join(' ');
+      if (!nova) return;
+      falhas = 0; // ouviu alguma coisa: o reconhecedor está vivo
+      curtas = 0;
+      s.hipotese = nova;
+      const p = pendenteDe(s);
+      mandarParcial(p);
+      clearTimeout(s.pausa);
+      if (p.split(' ').length >= PALAVRAS_DEMAIS) fecharPendente(s, true);
+      if (pendenteDe(s)) s.pausa = setTimeout(() => sessao === s && fecharPendente(s, false), PAUSA_QUE_FECHA);
+    }
+
     function aoResultado(s, ev) {
+      if (movel) return aoResultadoMovel(s, ev);
       const res = (ev && ev.results) || [];
       const finais = [];
       let interino = '';
@@ -1095,6 +1174,7 @@
     }
 
     function aoFim(s) {
+      clearTimeout(s.pausa);
       // sobrou palpite sem fechar (parada no meio, rede caiu): vale como dito
       if (parcial) {
         const t = parcial;
@@ -1102,7 +1182,7 @@
         mandarFinal(t);
       }
       // sem permissão ou sem suporte não adianta insistir
-      if (s.erro === 'not_granted' || s.erro === 'unavailable') return encerrar(s.erro);
+      if (s.erro === 'not_granted' || s.erro === 'unavailable' || s.erro === 'service_off' || s.erro === 'needs_tap') return encerrar(s.erro);
       if (!quer) return encerrar('stopped');
       if (W.document && W.document.hidden) return encerrar('hidden');
       if (s.erro) {
@@ -1115,7 +1195,7 @@
           religa = null;
           if (!quer) return;
           try {
-            abrirSessao();
+            abrirSessao(true); // religada sem toque
           } catch {
             encerrar(s.erro);
           }
@@ -1130,7 +1210,7 @@
         religa = null;
         if (!quer) return;
         try {
-          abrirSessao();
+          abrirSessao(true); // religada sem toque
         } catch {
           curtas += 1;
           if (curtas >= 5) encerrar('upstream_error');
@@ -1141,19 +1221,26 @@
       else religar();
     }
 
-    function abrirSessao() {
+    function abrirSessao(auto) {
       const r = new (classeDeDitado())();
-      const s = { r, fechados: new Set(), dito: '', comecou: 0, erro: '' };
+      const s = { r, fechados: new Set(), dito: '', hipotese: '', pausa: null, comecou: 0, erro: '', auto: !!auto };
       r.lang = lingua;
       r.continuous = true;
       r.interimResults = true;
       r.maxAlternatives = 1;
       const acabar = () => {
         if (sessao !== s) return;
+        contar('sessao-acabou', `${s.comecou ? ((agora() - s.comecou) / 1000).toFixed(1) + ' s' : 'nem abriu'}${s.erro ? ' erro ' + s.erro : ''}${quer ? ' (religa)' : ''}`);
         sessao = null;
         aoFim(s);
       };
+      r.onaudiostart = () => contar('audio-abriu');
+      r.onspeechstart = () => contar('fala-comecou');
+      r.onspeechend = () => contar('fala-parou');
+      r.onaudioend = () => contar('audio-fechou');
+      r.onnomatch = () => contar('nao-entendeu');
       r.onstart = () => {
+        contar('abriu', estado);
         if (sessao !== s) return;
         s.comecou = agora();
         if (estado !== 'starting') return;
@@ -1163,16 +1250,27 @@
         if (i) i.ok();
       };
       r.onresult = (ev) => {
+        try {
+          const res = ev.results || [];
+          const u = res[res.length - 1];
+          contar('texto', `${res.length} ${u && u.isFinal ? 'final' : 'parcial'} ${u && u[0] ? String(u[0].transcript || '').length : 0} letras conf ${u && u[0] && u[0].confidence != null ? Number(u[0].confidence).toFixed(2) : '?'}`);
+        } catch {
+          /* só diário */
+        }
         if (sessao === s) aoResultado(s, ev);
       };
       r.onerror = (ev) => {
         const c = ev && ev.error;
+        contar('erro', c);
         if (sessao !== s || c === 'no-speech' || c === 'aborted') return; // silêncio não é erro
         s.erro = ERROS_DITADO[c] || (c === 'audio-capture' ? 'audio_capture' : c === 'network' ? 'network' : 'upstream_error');
+        // o aparelho barrou uma reabertura que não veio de toque (iPhone faz isso): não é bloqueio de verdade
+        if (s.auto && s.erro === 'not_granted') s.erro = 'needs_tap';
         setTimeout(acabar, 1500); // o onend devia vir logo; se não vier, encerro eu
       };
       r.onend = acabar;
       sessao = s;
+      contar('pediu-abrir', lingua + (r.continuous ? ' continuo' : ''));
       try {
         r.start();
       } catch (e) {

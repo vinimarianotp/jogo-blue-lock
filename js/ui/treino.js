@@ -1,19 +1,19 @@
 // ui/treino.js — treino solo, na voz: beat, palavra da vez, contador de rimas e o Robô MC.
-import { html, useState, useEffect, useRef, Icone, Segmento, useTique, avisar, mmss, irPara } from './base.js';
-import { analisarVersos, nivelRima, ultimaPalavra } from '../rima.js';
-import { BEATS, torcida, som, destravarAudio } from '../audio.js';
-import { soltarBeat as tocarBeat, cortarBeat as pararBeat, idDoYouTube, ehLink, podeYouTube, bpmDoBeat, prepararBeat, LISTA_DE_BEATS } from '../musica.js';
-import { perfil } from '../perfil.js';
-import { guarda } from '../plataforma.js';
-import { dicionario } from './dicionario.js';
-import { marcarRima } from './efeitos.js';
-import { useVoz, BotaoDeVoz } from './voz.js';
-import { MinhaMusica, VolumeDoBeat } from './sala.js';
-import { criarMedidorDeRitmo } from '../ritmo.js';
-import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js';
-import { NIVEIS_DO_ROBO } from '../robo.js';
-import { modoDoMic, marcarBriga } from '../mic.js';
-import { aoBater } from '../audio.js';
+import { html, useState, useEffect, useRef, Icone, Segmento, useTique, avisar, mmss, irPara } from './base.js?v=f0873e63';
+import { analisarVersos, nivelRima, ultimaPalavra } from '../rima.js?v=f0873e63';
+import { BEATS, torcida, som, destravarAudio } from '../audio.js?v=f0873e63';
+import { soltarBeat as tocarBeat, cortarBeat as pararBeat, idDoYouTube, ehLink, podeYouTube, bpmDoBeat, prepararBeat, LISTA_DE_BEATS } from '../musica.js?v=f0873e63';
+import { perfil } from '../perfil.js?v=f0873e63';
+import { guarda } from '../plataforma.js?v=f0873e63';
+import { dicionario } from './dicionario.js?v=f0873e63';
+import { marcarRima } from './efeitos.js?v=f0873e63';
+import { useVoz, BotaoDeVoz } from './voz.js?v=f0873e63';
+import { MinhaMusica, VolumeDoBeat } from './sala.js?v=f0873e63';
+import { criarMedidorDeRitmo } from '../ritmo.js?v=f0873e63';
+import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js?v=f0873e63';
+import { NIVEIS_DO_ROBO } from '../robo.js?v=f0873e63';
+import { modoDoMic, marcarBriga } from '../mic.js?v=f0873e63';
+import { aoBater } from '../audio.js?v=f0873e63';
 
 const TEMAS = ['seu bairro', 'futebol de várzea', 'busão lotado', 'segunda-feira', 'celular sem bateria', 'churrasco de domingo', 'primeiro emprego', 'chuva na praça', 'mãe chamando pra jantar', 'final de campeonato', 'rolê sem dinheiro', 'vizinho barulhento', 'prova surpresa', 'marmita fria', 'wi-fi caindo', 'fila do pão', 'tênis novo', 'calor de 40 graus', 'boleto vencendo', 'amigo que some', 'sonho grande', 'respeito na roda'];
 

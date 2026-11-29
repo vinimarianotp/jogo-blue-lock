@@ -9,16 +9,17 @@
 //
 // As duas têm a mesma cara pra interface: estado, jogadores, ações e eventos.
 
-import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js';
-import { analisarVersos } from './rima.js';
-import { usar, idAleatorio, bytesJson } from './plataforma.js';
-import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe } from './juri.js';
-import { aoBater } from './audio.js';
-import { vozDisponivel, criarVozAoVivo } from './aovivo.js';
-import { bpmDoBeat } from './musica.js';
+import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js?v=f0873e63';
+import { analisarVersos } from './rima.js?v=f0873e63';
+import { usar, idAleatorio, bytesJson } from './plataforma.js?v=f0873e63';
+import { anotar } from './diario.js?v=f0873e63';
+import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe } from './juri.js?v=f0873e63';
+import { aoBater } from './audio.js?v=f0873e63';
+import { vozDisponivel, criarVozAoVivo } from './aovivo.js?v=f0873e63';
+import { bpmDoBeat } from './musica.js?v=f0873e63';
 
 export const LIMITE_DA_SALA = 20; // no máximo 20 pessoas por sala (rimando, julgando ou assistindo)
-import { criarMedidorDeRitmo } from './ritmo.js';
+import { criarMedidorDeRitmo } from './ritmo.js?v=f0873e63';
 
 /** No site (fora do Claude) dá pra usar o microfone de verdade: voz ao vivo e medida do beat. */
 const noSite = () => !!(window.claude && window.claude.web);
@@ -186,6 +187,7 @@ class Base {
     if (!this.voz && this.local && vozDisponivel()) this.voz = criarVozAoVivo({ canal: { emitir() {}, escutar: () => () => {} }, meuPeer: 'local', aoMudar: () => this._avisar() });
     if (!this.voz) return false;
     const ok = await this.voz.ligarMic();
+    anotar('captura', ok ? 'a página abriu o microfone (voz ao vivo)' : 'a página NÃO conseguiu abrir o microfone');
     if (ok && !this.medidor) this.medidor = criarMedidorDeRitmo({ fluxo: this.voz.fluxoDoMic() });
     if (ok) this._micAoVivo(true);
     this._microfoneNoAr();
@@ -199,6 +201,7 @@ class Base {
 
   /** Solta o microfone da página (ele estava brigando com a legenda neste aparelho). */
   soltarMic() {
+    anotar('captura', 'a página soltou o microfone');
     if (this.medidor) {
       this.medidor.encerrar();
       this.medidor = null;

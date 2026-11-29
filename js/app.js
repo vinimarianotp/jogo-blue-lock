@@ -1,17 +1,19 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js';
-import { perfil, nivelDe, PAPEIS } from './perfil.js';
-import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js';
-import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js';
-import { SalaRobo } from './sala-robo.js';
-import { guarda, ehCelular } from './plataforma.js';
-import { SkinTela } from './ui/skin.js';
-import { PontosTela } from './ui/pontos.js';
-import { DicionarioTela } from './ui/dicionario.js';
-import { TreinoTela } from './ui/treino.js';
-import { destravarAudio, carregarSons, volumes } from './audio.js';
-import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js';
-import { randomAvatar, encodeAvatar } from './avatar.js';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=f0873e63';
+import { perfil, nivelDe, PAPEIS } from './perfil.js?v=f0873e63';
+import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=f0873e63';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=f0873e63';
+import { SalaRobo } from './sala-robo.js?v=f0873e63';
+import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=f0873e63';
+import { SkinTela } from './ui/skin.js?v=f0873e63';
+import { PontosTela } from './ui/pontos.js?v=f0873e63';
+import { DicionarioTela } from './ui/dicionario.js?v=f0873e63';
+import { TreinoTela } from './ui/treino.js?v=f0873e63';
+import { MicTela, dataDaVersao } from './ui/mic.js?v=f0873e63';
+import { VERSAO } from './versao.js?v=f0873e63';
+import { destravarAudio, carregarSons, volumes } from './audio.js?v=f0873e63';
+import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=f0873e63';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=f0873e63';
 
 const lerRota = () => {
   const h = location.hash.replace(/^#/, '').toLowerCase();
@@ -19,7 +21,7 @@ const lerRota = () => {
     const codigo = h.slice(5);
     return CODIGO_OK.test(codigo) ? { tela: 'sala', codigo } : { tela: 'inicio' };
   }
-  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo'].includes(h) ? h : 'inicio' };
+  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo', 'mic'].includes(h) ? h : 'inicio' };
 };
 
 // ------------------------------------------------------------------ início
@@ -195,13 +197,34 @@ function Gaveta({ rota, sala, aoFechar }) {
       </div>`}
       ${window.claude && window.claude.web && html`<${ChaveDaIA} />`}
       <div class="rodape">
+        ${item('mic', 'mic', 'Teste do microfone', 'discreto')}
         ${item('rimas', 'livro', 'Dicionário de rimas', 'discreto')}
+        <span style="padding:0 12px" class="versao-do-jogo">Versão ${dataDaVersao()}</span>
         <span style="padding:0 12px">Palavras: frequências do wordfreq (CC BY-SA 4.0) e dicionário VERO pt-BR (LGPL/MPL). Letras: Anton, Barlow e Permanent Marker (OFL).</span>
       </div>
     </nav>`;
 }
 
+/** No site: pergunta ao servidor (sem cache) qual é a versão no ar. Devolve { v, quando } se for outra. */
+async function versaoNova() {
+  if (!(window.claude && window.claude.web) || VERSAO.v === 'dev') return null;
+  try {
+    const r = await fetch(new URL('../versao.json', import.meta.url).href.split('?')[0] + '?t=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    return j && typeof j.v === 'string' && j.v !== VERSAO.v ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Abre a versão nova de verdade: endereço novo, que o navegador ainda não guardou. */
+function irPraVersao(v) {
+  guardaDaAba.gravar('atualizou', v);
+  location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+}
+
 function App() {
+  const [nova, setNova] = useState(null); // saiu versão nova do jogo
   const [rota, setRota] = useState(lerRota);
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState(null);
@@ -228,7 +251,25 @@ function App() {
     };
     addEventListener('pointerdown', acordar, { once: true });
     addEventListener('keydown', acordar, { once: true });
-    return () => removeEventListener('hashchange', mudou);
+    // O celular guarda a página e pode abrir uma versão velha: confere ao abrir, ao voltar pra aba e de tempo em tempo.
+    const conferir = async () => {
+      const j = await versaoNova();
+      if (!j) return;
+      // Acabou de abrir a página e não está em batalha: troca sozinho (uma vez por versão, pra nunca ficar em laço).
+      // Depois disso só avisa, pra não derrubar um treino ou uma batalha no meio.
+      const parado = !/^(sala-|local|robo)/.test(location.hash.replace('#', ''));
+      if (performance.now() < 15000 && parado && guardaDaAba.ler('atualizou', '') !== j.v) irPraVersao(j.v);
+      else setNova(j);
+    };
+    conferir();
+    const tv = setInterval(conferir, 4 * 60 * 1000);
+    const voltou = () => !document.hidden && conferir();
+    document.addEventListener('visibilitychange', voltou);
+    return () => {
+      removeEventListener('hashchange', mudou);
+      clearInterval(tv);
+      document.removeEventListener('visibilitychange', voltou);
+    };
   }, []);
 
   // trilha e pontos seguem a sala que estiver na tela
@@ -304,6 +345,7 @@ function App() {
   } else if (rota.tela === 'local') tela = local ? html`<${SalaTela} sala=${local} aoSair=${sairDoLocal} />` : null;
   else if (rota.tela === 'robo') tela = robo ? html`<${RoboTela} sala=${robo} />` : null;
   else if (rota.tela === 'treino') tela = html`<${TreinoTela} />`;
+  else if (rota.tela === 'mic') tela = html`<${MicTela} />`;
   else if (rota.tela === 'skin') tela = html`<${SkinTela} aoMudarPerfil=${mudouPerfil} />`;
   else if (rota.tela === 'pontos') tela = html`<${PontosTela} />`;
   else if (rota.tela === 'rimas') tela = html`<${DicionarioTela} />`;
@@ -320,6 +362,7 @@ function App() {
         <span class="nv">Nv ${nivelDe(p.xp).n}</span>
       </button>
     </header>
+    ${nova && html`<div class="faixa-versao" role="status">Saiu versão nova do jogo. <button type="button" class="btn pequeno" onClick=${() => irPraVersao(nova.v)}>Atualizar</button></div>`}
     <main class="principal" id="principal">${tela}</main>
     ${menu && html`<${Gaveta} rota=${rota} sala=${sala} aoFechar=${() => setMenu(false)} />`}
     <${Avisos} />

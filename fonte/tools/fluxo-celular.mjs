@@ -90,7 +90,7 @@ const avisos = (p) => p.locator('.aviso').allInnerTexts();
   ok(/chrome/i.test(a), 'sem legenda: explica o motivo e indica o Chrome (' + a.slice(0, 110) + ')');
   const n = await p.evaluate(() => window.__tentativasDeVoz());
   ok(n >= 3, 'sem legenda: tentou ' + n + ' vezes antes de desistir');
-  ok((await p.getByText(/não faz legenda/).count()) >= 1, 'sem legenda: o jogo passa a tratar o navegador como sem legenda (não fica abrindo e fechando)');
+  ok((await p.getByText(/não escreve a rima/).count()) >= 1, 'sem legenda: o jogo passa a tratar o navegador como sem legenda (não fica abrindo e fechando)');
   await p.close();
 }
 await b.close();

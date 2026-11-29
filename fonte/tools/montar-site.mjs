@@ -1,7 +1,8 @@
 // Monta a versão de SITE (GitHub Pages) na pasta docs/, a partir de site/ (que é
 // a mesma página publicada no Claude) + web/claude-web.js (sala pública por MQTT,
 // ditado e voz do navegador, IA pelo Gemini). Uso: node tools/montar-site.mjs
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
@@ -9,10 +10,43 @@ const BASE = process.env.BDR_BASE || 'https://vinimarianotp.github.io/jogo-blue-
 const TITULO = 'Batalha de Rima Online · 1x1, duplas e trios com jurados e Jurado IA';
 const DESCRICAO = 'Jogo de batalha de rima online e grátis: rime no microfone, a sala te ouve ao vivo, o jogo mede seu encaixe no beat e o Jurado IA avalia flow, punchline e fatality. Bate-volta, 45 segundos, trio, campeonato, treino e dicionário de rimas.';
 
+// ---- versão: muda quando qualquer arquivo do jogo muda. Vai no endereço de cada arquivo (?v=...), pra o
+// navegador nunca misturar pedaço velho guardado com pedaço novo, e num versao.json que o jogo confere sozinho.
+async function listar(dir) {
+  const saida = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) saida.push(...(await listar(dir + '/' + e.name)));
+    else saida.push(dir + '/' + e.name);
+  }
+  return saida;
+}
+const soma = createHash('sha1');
+for (const f of [...(await listar(raiz + 'site')), raiz + 'web/claude-web.js'].filter((f) => !f.endsWith('js/versao.js')).sort()) {
+  soma.update(f.slice(raiz.length));
+  soma.update(await readFile(f));
+}
+const V = soma.digest('hex').slice(0, 8);
+const anterior = await readFile(raiz + 'site/js/versao.js', 'utf8').catch(() => '');
+const mesma = anterior.includes(`v: '${V}'`);
+const QUANDO = mesma ? (anterior.match(/quando: '([^']*)'/) || [])[1] || new Date().toISOString() : new Date().toISOString();
+await writeFile(raiz + 'site/js/versao.js', `// versao.js — gerado por tools/montar-site.mjs a cada montagem (não edite na mão).\n// v muda quando qualquer arquivo do jogo muda; a tela mostra a data pra dar pra conferir qual versão abriu.\nexport const VERSAO = { v: '${V}', quando: '${QUANDO}' };\n`);
+
 await rm(raiz + 'docs', { recursive: true, force: true });
 await mkdir(raiz + 'docs/web', { recursive: true });
 await cp(raiz + 'site', raiz + 'docs', { recursive: true });
 await cp(raiz + 'web/claude-web.js', raiz + 'docs/web/claude-web.js');
+// cada import entre os arquivos do jogo carrega o número da versão
+let trocados = 0;
+for (const f of (await listar(raiz + 'docs/js')).filter((f) => f.endsWith('.js'))) {
+  const antes = await readFile(f, 'utf8');
+  const depois = antes.replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, (_, a, q, caminho) => {
+    trocados += 1;
+    return `${a}${q}${caminho}?v=${V}${q}`;
+  });
+  if (depois !== antes) await writeFile(f, depois);
+}
+if (trocados < 20) throw new Error('quase nenhum import recebeu versão: ' + trocados);
+await writeFile(raiz + 'docs/versao.json', JSON.stringify({ v: V, quando: QUANDO }) + '\n');
 
 let corpo = await readFile(raiz + 'site/index.html', 'utf8');
 corpo = corpo
@@ -20,7 +54,7 @@ corpo = corpo
   .replace(/<meta name="claude:viewport-fit-sides"[^>]*>\s*/, '')
   .replace(/<meta name="description"[^>]*>\s*/, '')
   .replace(/<link rel="stylesheet" href="css\/fontes.css">\s*<link rel="stylesheet" href="css\/app.css">\s*/, '')
-  .replace('<script type="module" src="js/app.js"></script>', '<script src="web/claude-web.js"></script>\n<script type="module" src="js/app.js"></script>');
+  .replace('<script type="module" src="js/app.js"></script>', `<script src="web/claude-web.js?v=${V}"></script>\n<script type="module" src="js/app.js?v=${V}"></script>`);
 if (!corpo.includes('web/claude-web.js')) throw new Error('não achei onde encaixar o claude-web.js');
 
 const ld = {
@@ -55,8 +89,8 @@ const html = `<!doctype html>
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/fontes.css">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/fontes.css?v=${V}">
+<link rel="stylesheet" href="css/app.css?v=${V}">
 <style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 </head>
@@ -90,4 +124,4 @@ try {
 } catch (e) {
   console.warn('capa.png não gerada:', e.message);
 }
-console.log('site montado em docs/ para', BASE);
+console.log('site montado em docs/ para', BASE, '· versão', V, QUANDO);

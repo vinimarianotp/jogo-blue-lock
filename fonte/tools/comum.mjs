@@ -45,6 +45,8 @@ async function prepararWeb(p) {
       // ?abre=ms e ?fecha=ms imitam o microfone de verdade: demora pra abrir e o fim da fala chega atrasado
       start() {
         FalsoRec.res = [];
+        FalsoRec.prefixo = '';
+        FalsoRec.sessaoInteira = q.get('inteira') === '1';
         FalsoRec.tentativas = (FalsoRec.tentativas || 0) + 1;
         if (SEMREDE || (BRIGA && window.__micDaPagina > 0)) {
           setTimeout(() => { this.onerror && this.onerror({ error: SEMREDE ? 'network' : 'audio-capture' }); this.onend && this.onend({}); }, 40);
@@ -78,6 +80,29 @@ async function prepararWeb(p) {
       a.isFinal = false;
       FalsoRec.res.push(a);
       r.onresult && r.onresult({ resultIndex: FalsoRec.res.length - 1, results: FalsoRec.res });
+      return true;
+    };
+    // Jeitos que o reconhecedor do CELULAR entrega uma fala (o teste usa com navegador se passando por Android):
+    //  'cumulativo'  cada palavra nova vira um resultado "final" com a frase inteira até ali, confiança 0; o último vem com confiança de verdade
+    //  'tudofinal'   igual, mas todos com confiança alta (nunca dá pra saber qual é o de verdade)
+    //  'umso'        um resultado só, que vai crescendo e nunca fecha
+    window.__falarNoCelular = async (texto, jeito = 'cumulativo', ms = 60) => {
+      const r = FalsoRec.atual;
+      if (!r || !r.vivo) return false;
+      const palavras = texto.split(' ');
+      const base = FalsoRec.res.length;
+      for (let i = 1; i <= palavras.length; i++) {
+        const t = (FalsoRec.prefixo || '') + palavras.slice(0, i).join(' ');
+        const ultimo = i === palavras.length;
+        const a = [{ transcript: t, confidence: jeito === 'tudofinal' ? 0.9 : jeito === 'cumulativo' ? (ultimo ? 0.9 : 0) : 0.5 }];
+        a.isFinal = jeito !== 'umso';
+        if (jeito === 'umso') FalsoRec.res[base] = a;
+        else FalsoRec.res.push(a);
+        if (!r.vivo) return false;
+        r.onresult && r.onresult({ resultIndex: jeito === 'umso' ? base : FalsoRec.res.length - 1, results: FalsoRec.res });
+        await new Promise((ok) => setTimeout(ok, ms));
+      }
+      if (jeito !== 'umso' && FalsoRec.sessaoInteira) FalsoRec.prefixo = (FalsoRec.prefixo || '') + texto + ' '; // a frase seguinte vem grudada na anterior
       return true;
     };
     window.__ditar = (texto) => {
