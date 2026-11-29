@@ -564,14 +564,15 @@ export class Motor {
     const rima = n(d.rima);
     const punch = n(d.punchline);
     const fatal = n(d.fatality);
-    const nota = Math.round((flow * 0.3 + rima * 0.25 + punch * 0.3 + fatal * 0.15) * 10); // em décimos
+    const auto = !!d.auto; // jurado automático: só flow e rima (sem IA não dá pra julgar punchline nem fatality)
+    const nota = Math.round((auto ? flow * 0.5 + rima * 0.5 : flow * 0.3 + rima * 0.25 + punch * 0.3 + fatal * 0.15) * 10); // em décimos
     return this._mudar((s) => {
       const bat = s.bat;
       bat.ia = bat.ia || [0, 0];
       bat.ia[IDX[vez.time]] += nota;
       const rt = d.ritmo || {};
       // ficha: [time, pid, nota, flow, rima, punchline, fatality, comentário, encaixe no beat (-1 = sem medida), pausas]
-      bat.jz = [...(bat.jz || []), [vez.time, vez.pid, nota, flow, rima, punch, fatal, String(d.comentario || '').replace(/\s+/g, ' ').slice(0, 110), rt.encaixe >= 0 ? Math.round(rt.encaixe) : -1, rt.pausas >= 0 ? rt.pausas | 0 : -1]].slice(-2);
+      bat.jz = [...(bat.jz || []), [vez.time, vez.pid, nota, flow, rima, auto ? -1 : punch, auto ? -1 : fatal, String(d.comentario || '').replace(/\s+/g, ' ').slice(0, 110), rt.encaixe >= 0 ? Math.round(rt.encaixe) : -1, rt.pausas >= 0 ? rt.pausas | 0 : -1]].slice(-2);
       bat.pe = this._iaPend ? this._iaPend.size : 0;
     });
   }

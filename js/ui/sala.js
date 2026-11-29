@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal,
 import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js';
 import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js';
 import { BEATS, som, torcida, destravarAudio } from '../audio.js';
-import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS } from '../musica.js';
+import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica } from '../musica.js';
 import { LIMITE_DA_SALA } from '../sala.js';
 import { podeJulgar } from '../motor.js';
 import { copiar, usar } from '../plataforma.js';
@@ -110,7 +110,7 @@ export function MinhaMusica({ aoMudar }) {
       <input id="meu-beat" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" hidden onChange=${escolher} />
     </label>
     ${nome && html`<button type="button" class="btn fantasma pequeno" onClick=${() => { tirarMusica(); setNome(''); aoMudar && aoMudar(); }}>Tirar "${nome.slice(0, 18)}"</button>`}
-    <small class="muted" style="flex-basis:100%">${nome ? `Tocando "${nome}" neste aparelho.` : 'Baixou um beat em MP3? Escolhe o arquivo e ele toca no lugar do beat do jogo.'} Vale só pra este aparelho: ideal pro modo mesmo aparelho e pro treino.</small>`;
+    <small class="muted" style="flex-basis:100%">${nome ? `Tocando "${nome}" neste aparelho${bpmDaMinhaMusica() ? ` · BPM medido: ${Math.round(bpmDaMinhaMusica())}` : ''}.` : 'Baixou um beat em MP3? Escolhe o arquivo e ele toca no lugar do beat do jogo, e o jogo mede o BPM dele sozinho.'} Vale só pra este aparelho: ideal pro modo mesmo aparelho e pro treino.</small>`;
 }
 
 /** Dentro do Claude o vídeo não toca na página: este botão abre o beat no YouTube em outra aba. */
@@ -139,6 +139,29 @@ function BeatDoYouTube({ sala, travado }) {
     <input id="bpm-youtube" class="entrada" style="flex:0 0 96px" disabled=${travado || !sala.souHost} inputmode="numeric" maxlength="3" placeholder="BPM" title="BPM do beat (opcional): com ele o jogo mede o encaixe" value=${bpm} onInput=${(e) => setBpm(e.target.value.replace(/\D/g, ''))} />
     <button type="submit" class="btn pequeno" disabled=${travado}>Usar</button>
     <small class="muted" style="flex-basis:100%">${podeYouTube() ? 'O vídeo toca dentro do jogo, no aparelho de cada um. Com o BPM o jogo mede o encaixe no beat.' : 'Aqui dentro do Claude a página não pode tocar vídeo de fora: o link fica salvo na sala e cada um abre o beat em outra aba. No site ele toca dentro do jogo.'} Spotify não deixa tocar música inteira em outro site, então o link é do YouTube.</small>
+  </form>`;
+}
+
+/** No site: explica quem está julgando e deixa colar a chave do Gemini ali mesmo. */
+function ChaveNaSala() {
+  const [tem, setTem] = useState(() => !!(window.claude.temChaveIA && window.claude.temChaveIA()));
+  const [chave, setChave] = useState('');
+  const salvar = (e) => {
+    e.preventDefault();
+    if (!chave.trim()) return;
+    window.claude.guardarChaveIA(chave.trim());
+    setTem(true);
+    setChave('');
+    avisar('Chave salva neste navegador. O Jurado IA entra na próxima vez.');
+  };
+  if (tem) return html`<small class="muted">Jurado IA ligado com a sua chave do Gemini (guardada só neste navegador).</small>`;
+  return html`<form class="aviso-linha" style="flex-direction:column;gap:8px" onSubmit=${salvar}>
+    <span><b>Sem chave de IA, quem julga é o jurado automático do jogo</b>: ele dá nota de rima e de flow (encaixe, pausas, muletas) e decide o round. Pra ter o Jurado IA completo, com punchline e fatality, cole uma chave grátis do Gemini. Só quem abre a sala precisa.</span>
+    <span>Pegue em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--amarelo)">aistudio.google.com/apikey</a> (entra com o Google e clica em "Create API key").</span>
+    <div class="linha-botoes" style="flex-wrap:nowrap;gap:6px">
+      <input id="chave-na-sala" class="entrada" style="padding:9px 12px;font-size:14px" type="password" autocomplete="off" placeholder="Colar a chave aqui" value=${chave} onInput=${(e) => setChave(e.target.value)} />
+      <button type="submit" class="btn pequeno">Salvar</button>
+    </div>
   </form>`;
 }
 
@@ -187,6 +210,7 @@ function Regras({ sala }) {
       <${Segmento} rotulo="Quem decide o round" valor=${c.ia === false ? 'fora' : c.dec === 'juri' ? 'juri' : 'ia'} travado=${travado} aoEscolher=${(v) => sala.configurar(v === 'fora' ? { ia: false } : { ia: true, dec: v })} opcoes=${[{ v: 'ia', t: 'Jurado IA decide' }, { v: 'juri', t: 'Jurados decidem' }, { v: 'fora', t: 'Sem IA' }]} />
       <small class="muted">${c.ia === false ? 'Sem IA: vale o voto dos jurados; sem jurado, quem rimou mais.' : c.dec === 'juri' ? 'Os jurados votam com a ficha da IA na mão (flow, rima, punchline, fatality). Se empatarem, a IA desempata.' : 'O Jurado IA ouve as duas vezes, compara flow, rima, punchline e fatality e crava quem levou, com o motivo na tela. Os jurados da sala acompanham a ficha.'}</small>
     </div>
+    ${c.ia !== false && window.claude && window.claude.web && html`<${ChaveNaSala} />`}
     <div class="campo">
       <span>Formato</span>
       <${Segmento} rotulo="Formato" valor=${c.fmt} travado=${travado} aoEscolher=${(v) => sala.configurar({ fmt: v })} opcoes=${[{ v: 1, t: '1 contra 1' }, { v: 2, t: '2 contra 2' }, { v: 3, t: '3 contra 3' }]} />
@@ -524,7 +548,7 @@ function Letreiro({ sala, bat, cfg, vez, resto }) {
         <span class=${'grandao ' + w.toLowerCase()}>${w === 'A' ? nomeA : nomeB}</span>
         <p>${bat.mid != null ? 'Segue vivo no camp!' : 'A roda veio abaixo!'}</p>`;
     } else {
-      const como = { votos: `${h[1]} a ${h[2]} nos votos dos jurados`, ia: cfg.dec === 'juri' && h[1] + h[2] > 0 ? `jurados empataram em ${h[1]} a ${h[2]}: voto de minerva do Jurado IA` : `decisão do Jurado IA${bat.dv && bat.dv[1] ? `: "${bat.dv[1]}"` : ''}`, rimas: h[1] + h[2] > 0 ? `empate nos votos, levou nas rimas (${h[3]} a ${h[4]})` : `levou nas rimas: ${h[3]} a ${h[4]}`, moeda: 'empate total, foi no cara ou coroa' }[h[5]];
+      const como = { votos: `${h[1]} a ${h[2]} nos votos dos jurados`, ia: cfg.dec === 'juri' && h[1] + h[2] > 0 ? `jurados empataram em ${h[1]} a ${h[2]}: voto de minerva do Jurado IA` : (bat.jz || []).some((j) => j[5] < 0) && !(bat.dv && bat.dv[1]) ? 'decisão do jurado automático do jogo (rima e flow medidos)' : `decisão do Jurado IA${bat.dv && bat.dv[1] ? `: "${bat.dv[1]}"` : ''}`, rimas: h[1] + h[2] > 0 ? `empate nos votos, levou nas rimas (${h[3]} a ${h[4]})` : `levou nas rimas: ${h[3]} a ${h[4]}`, moeda: 'empate total, foi no cara ou coroa' }[h[5]];
       corpo = html`<span class="rotulo">Round ${bat.rd} vai pra</span>
         <span class=${'grandao ' + h[0].toLowerCase()}>${h[0] === 'A' ? nomeA : nomeB}</span>
         <p>${como}</p>
@@ -576,8 +600,8 @@ function Veredito({ sala, bat }) {
   const n1 = (v) => (v / 10).toFixed(1).replace('.', ',');
   return html`<div class="veredito">
     ${lista.map((j, i) => html`<div class=${'voto-ia ' + j[0].toLowerCase()} key=${i}>
-      <b>Jurado IA · ${sala.jogador(j[1]).nome}: ${n1(j[2])}</b>
-      <span>flow ${j[3]} · rima ${j[4]} · punchline ${j[5]} · fatality ${j[6]}</span>
+      <b>${j[5] < 0 ? 'Jurado automático' : 'Jurado IA'} · ${sala.jogador(j[1]).nome}: ${n1(j[2])}</b>
+      <span>${j[5] < 0 ? `flow ${j[3]} · rima ${j[4]} (sem IA não tem nota de punchline nem fatality)` : `flow ${j[3]} · rima ${j[4]} · punchline ${j[5]} · fatality ${j[6]}`}</span>
       ${(j[8] >= 0 || j[9] >= 0) && html`<span>${j[8] >= 0 ? `encaixe no beat ${j[8]}%` : 'encaixe não medido'}${j[9] >= 0 ? ` · ${j[9]} ${j[9] === 1 ? 'pausa longa' : 'pausas longas'}` : ''} (medido pelo microfone)</span>`}
       ${j[7] && html`<em>"${j[7]}"</em>`}
     </div>`)}
@@ -645,6 +669,8 @@ function Arena({ sala }) {
   const [agito, setAgito] = useState(false);
   const [tremor, setTremor] = useState(0);
   const [tiros, setTiros] = useState(0);
+  const [destaque, setDestaque] = useState(null); // verso muito bom: aparece grande no meio da tela
+  const destaqueT = useRef(null);
   const agitoT = useRef(null);
   useTique(200, bat.et !== 'fim');
 
@@ -668,11 +694,17 @@ function Arena({ sala }) {
     const parar = sala.aoEvento((ev) => {
       if (ev.tipo === 'reacao') voar(ev.emoji);
       else if (ev.tipo === 'verso' && ev.rima) {
-        agitar(1200);
+        agitar(2800);
+        // rima perfeita ou combo: o verso sobe pro meio da tela
+        if (ev.rima.nivel === 2 || ev.combo >= 3) {
+          setDestaque({ id: ++idFx, html: marcarRima(ev.texto, ev.rima), nome: sala.jogador(ev.pid).nome, combo: ev.combo >= 3 ? ev.combo : 0 });
+          clearTimeout(destaqueT.current);
+          destaqueT.current = setTimeout(() => setDestaque(null), 3400);
+        }
         if (ev.combo >= 3 && ev.rima.nivel >= 1) {
           carimbar(`Combo x${ev.combo}!`, 'combo');
           setTremor((x) => x + 1);
-        } else carimbar(ev.rima.nivel === 2 ? 'Rima perfeita!' : 'Rimou!', ev.rima.nivel === 2 ? 'forte' : '');
+        } else if (ev.rima.nivel !== 2) carimbar('Rimou!', ''); // rima perfeita já vai no destaque do meio da tela
       } else if (ev.tipo === 'etapa' && !ev.entrando) {
         if (ev.et === 'resultado') {
           agitar(2500);
@@ -733,6 +765,10 @@ function Arena({ sala }) {
       ${carimbos.map((c) => html`<span key=${c.id} class=${'carimbo ' + c.classe} style=${`left:${c.x}%;top:${c.y}%;--giro:${c.giro}deg`}>${c.texto}</span>`)}
       ${voadores.map((v) => html`<span key=${v.id} class="voador" style=${`left:${v.x}%;--giro:${v.giro}deg`}>${v.emoji}</span>`)}
     </div>
+    ${destaque && html`<div class="verso-destaque" key=${destaque.id} aria-hidden="true">
+      <small>${destaque.nome}${destaque.combo ? ` · combo x${destaque.combo}` : ' · rima perfeita'}</small>
+      <p dangerouslySetInnerHTML=${{ __html: destaque.html }}></p>
+    </div>`}
     <${Confete} tiros=${tiros} />
   </div>`;
 }

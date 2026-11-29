@@ -3,6 +3,7 @@
 // (a página não consegue tocar link do YouTube/Spotify nem mandar áudio pros outros).
 import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js';
 import { BEATS_GRAVADOS } from './beats-gravados.js';
+import { medirBpmDoAudio } from './bpm.js';
 
 let ctx = null;
 let faixa = null; // AudioBuffer da música escolhida
@@ -10,7 +11,18 @@ let nome = '';
 let fonte = null;
 let ganho = null;
 
+let bpmDaFaixa = 0;
+
 export const nomeDaMusica = () => (faixa ? nome : '');
+/** BPM medido do beat que a pessoa colocou (0 se não deu pra medir). */
+export const bpmDaMinhaMusica = () => (faixa ? bpmDaFaixa : 0);
+
+/** Mede o BPM de um beat já decodificado (ver bpm.js). 0 se não der pra medir. */
+export function medirBpm(buf) {
+  const canais = [buf.getChannelData(0)];
+  if (buf.numberOfChannels > 1) canais.push(buf.getChannelData(1));
+  return medirBpmDoAudio(canais, buf.sampleRate);
+}
 
 export async function carregarMusica(arquivo) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -18,12 +30,14 @@ export async function carregarMusica(arquivo) {
   ctx = ctx || new Ctx();
   const dados = await arquivo.arrayBuffer();
   faixa = await ctx.decodeAudioData(dados);
+  bpmDaFaixa = medirBpm(faixa);
   nome = String(arquivo.name || 'minha música').replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
   return nome;
 }
 
 export function tirarMusica() {
   cortarBeat({ fade: 0 });
+  bpmDaFaixa = 0;
   faixa = null;
   nome = '';
 }
@@ -99,7 +113,7 @@ export const LISTA_DE_BEATS = [...BEATS, ...SO_GRAVADOS]
   .map((b) => ({ ...b, bpm: Math.round(BEATS_GRAVADOS[b.id] ? BEATS_GRAVADOS[b.id].bpm : b.bpm) }));
 
 /** BPM de verdade do beat (medido no instrumental gravado), pro medidor de encaixe. */
-export const bpmDoBeat = (id) => (BEATS_GRAVADOS[id] ? BEATS_GRAVADOS[id].bpm : (BEATS.find((b) => b.id === id) || {}).bpm || 0);
+export const bpmDoBeat = (id) => (faixa ? bpmDaFaixa : BEATS_GRAVADOS[id] ? BEATS_GRAVADOS[id].bpm : (BEATS.find((b) => b.id === id) || {}).bpm || 0);
 
 function pararGravado(fade = 250) {
   pedido += 1;

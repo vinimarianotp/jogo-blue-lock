@@ -12,7 +12,7 @@
 import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, timeDe, juradosDe, podeRimar, podeJulgar } from './motor.js';
 import { analisarVersos } from './rima.js';
 import { usar, idAleatorio, bytesJson } from './plataforma.js';
-import { medirFlow, montarPedido, montarDecisao } from './juri.js';
+import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe } from './juri.js';
 import { aoBater } from './audio.js';
 import { vozDisponivel, criarVozAoVivo } from './aovivo.js';
 import { bpmDoBeat } from './musica.js';
@@ -175,7 +175,7 @@ class Base {
     if (!r) return;
     // quase não falou: o que o microfone pegou foi o beat vazando da caixa, então não vale como encaixe
     const quaseMudo = r.falando != null && r.falando < 12;
-    this.meuRitmo = { k, encaixe: r.encaixe == null || quaseMudo ? -1 : r.encaixe, pausas: r.pausas || 0, maiorPausa: r.maiorPausa || 0, ataques: r.ataques || 0 };
+    this.meuRitmo = { k, encaixe: r.encaixe == null || quaseMudo ? -1 : ajustarEncaixe(r.encaixe), pausas: r.pausas || 0, maiorPausa: r.maiorPausa || 0, ataques: r.ataques || 0 };
     this._ritmoPronto(this.meuRitmo);
   }
 
@@ -213,28 +213,36 @@ class Base {
   async _julgar(reg, versos) {
     const m = this.motor;
     const e = this.estado;
-    if (!m || !e || !e.cfg.ia || !versos.length || this.iaFora) return;
-    const ia = await usar('sample');
-    if (!ia) {
-      this.iaFora = true;
-      return;
-    }
-    if (this.motor !== m || !m.iaInicio(reg.k)) return;
+    if (!m || !e || !e.cfg.ia) return;
+    if (!m.iaInicio(reg.k)) return;
     await new Promise((r) => setTimeout(r, 900)); // dá tempo da medida do microfone do MC chegar
     if (this.motor !== m || !m.e.bat) return;
     const bat = m.e.bat;
     const ritmo = this.ritmoDe ? this.ritmoDe(reg.pid, reg.k) : null;
     const segundos = Math.max(1, Math.round((Date.now() - reg.inicio) / 1000));
-    const bpm = bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0;
-    const rival = bat[reg.time === 'A' ? 'B' : 'A'].map((pid) => this.jogador(pid).nome).join(' e ');
-    try {
-      const r = await ia.json(montarPedido({ versos, medidas: medirFlow(versos, segundos), bpm, segundos, mc: this.jogador(reg.pid).nome, adversario: rival, ritmo }));
-      if (this.motor === m) m.iaNota(reg.k, { ...(r && typeof r === 'object' ? r : {}), ritmo });
-    } catch (err) {
-      if (this.motor === m) m.iaFalhou(reg.k);
-      const c = err && err.code;
-      if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared') this.iaFora = true;
+    const medidas = medirFlow(versos, segundos);
+    // sem verso e sem voz medida: não tem o que julgar
+    if (!versos.length && !(ritmo && ritmo.ataques >= 8)) {
+      m.iaFalhou(reg.k);
+      return;
     }
+    const ia = versos.length && !this.iaFora ? await usar('sample') : null;
+    if (ia && this.motor === m) {
+      const bpm = bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0;
+      const rival = bat[reg.time === 'A' ? 'B' : 'A'].map((pid) => this.jogador(pid).nome).join(' e ');
+      try {
+        const r = await ia.json(montarPedido({ versos, medidas, bpm, segundos, mc: this.jogador(reg.pid).nome, adversario: rival, ritmo }));
+        if (r && typeof r === 'object' && Number.isFinite(Number(r.flow))) {
+          if (this.motor === m) m.iaNota(reg.k, { ...r, ritmo });
+          return;
+        }
+      } catch (err) {
+        const c = err && err.code;
+        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared') this.iaFora = true;
+      }
+    }
+    // sem IA (ou ela falhou): o jurado automático do jogo dá a nota com o que foi medido
+    if (this.motor === m) m.iaNota(reg.k, { ...notaAutomatica({ versos, medidas, ritmo }), auto: true, ritmo });
   }
 
   /** Registra um verso novo da vez e descobre se ele rimou. */

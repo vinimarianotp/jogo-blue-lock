@@ -10,7 +10,7 @@ import { marcarRima } from './efeitos.js';
 import { useVoz, BotaoDeVoz } from './voz.js';
 import { MinhaMusica } from './sala.js';
 import { criarMedidorDeRitmo } from '../ritmo.js';
-import { viciosDeFala } from '../juri.js';
+import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js';
 import { aoBater } from '../audio.js';
 
 const TEMAS = ['seu bairro', 'futebol de várzea', 'busão lotado', 'segunda-feira', 'celular sem bateria', 'churrasco de domingo', 'primeiro emprego', 'chuva na praça', 'mãe chamando pra jantar', 'final de campeonato', 'rolê sem dinheiro', 'vizinho barulhento', 'prova surpresa', 'marmita fria', 'wi-fi caindo', 'fila do pão', 'tênis novo', 'calor de 40 graus', 'boleto vencendo', 'amigo que some', 'sonho grande', 'respeito na roda'];
@@ -115,18 +115,25 @@ function Rolando({ cfg, aoTerminar }) {
   };
   const noSite = !!(window.claude && window.claude.web);
   const fechar = (segundos) => {
-    const ritmo = medidor.current ? medidor.current.parar() : null;
+    const bruto = medidor.current ? medidor.current.parar() : null;
+    const quaseMudo = bruto && bruto.falando != null && bruto.falando < 12;
+    const ritmo = bruto ? { ...bruto, encaixe: bruto.encaixe == null || quaseMudo ? null : ajustarEncaixe(bruto.encaixe), bpm: bpmDoBeat(cfg.beat) } : null;
     aoTerminar({ pontos, combo: analise.combo, versos: versos.length, segundos, ritmo, vicios: viciosDeFala(versos) });
   };
 
   const resto = Math.max(0, fim - agora);
+  // encaixe ao vivo, medido pelo microfone em cima do BPM do beat que está tocando
+  const aoVivo = medidor.current ? medidor.current.resultado() : null;
+  const encAoVivo = aoVivo && aoVivo.encaixe != null ? ajustarEncaixe(aoVivo.encaixe) : -1;
   const marcas = new Map(analise.rimas.map((r) => [r.linha, r]));
   return html`<div class="pagina">
     <div class="marcadores">
       <div class="marcador"><strong>${mmss(resto)}</strong><small>Tempo</small></div>
       <div class="marcador"><strong>${pontos}</strong><small>Pontos de rima</small></div>
       <div class="marcador"><strong>${analise.combo}</strong><small>Maior combo</small></div>
-      <div class="marcador"><strong>${versos.length}</strong><small>Versos</small></div>
+      ${aoVivo
+        ? html`<div class="marcador"><strong>${encAoVivo < 0 ? '…' : encAoVivo + '%'}</strong><small>Encaixe ${encAoVivo < 0 ? '(medindo)' : '· ' + rotuloDoEncaixe(encAoVivo)}</small></div>`
+        : html`<div class="marcador"><strong>${versos.length}</strong><small>Versos</small></div>`}
     </div>
     ${cfg.modo !== 'livre' && html`<div class="palavra-da-vez">
       <span class="rotulo">${cfg.modo === 'tema' ? 'Tema' : 'Rima com'} · troca em ${Math.max(0, Math.ceil((trocaEm - agora) / 1000))} s</span>
@@ -275,12 +282,16 @@ export function TreinoTela() {
         <div class="marcador"><strong>+${fim.xp}</strong><small>XP</small></div>
       </div>
       ${fim.ritmo && html`<div class="marcadores">
-        <div class="marcador"><strong>${fim.ritmo.encaixe == null ? '—' : fim.ritmo.encaixe + '%'}</strong><small>Encaixe no beat</small></div>
+        <div class="marcador"><strong>${fim.ritmo.encaixe == null ? '—' : fim.ritmo.encaixe + '%'}</strong><small>Encaixe · ${rotuloDoEncaixe(fim.ritmo.encaixe)}</small></div>
         <div class="marcador"><strong>${fim.ritmo.pausas ?? 0}</strong><small>Pausas longas</small></div>
         <div class="marcador"><strong>${fim.ritmo.maiorPausa ? fim.ritmo.maiorPausa + ' s' : '—'}</strong><small>Maior pausa</small></div>
         <div class="marcador"><strong>${fim.ritmo.porSegundo ?? 0}</strong><small>Ataques por segundo</small></div>
       </div>
-      <p class="muted" style="font-size:14px">Encaixe é medido pelo som do seu microfone: quanto mais suas sílabas caem sempre no mesmo ponto da batida, maior. Com fone de ouvido a medida fica mais limpa.</p>`}
+      <p class="muted" style="font-size:14px">${fim.ritmo.encaixe == null
+        ? fim.ritmo.bpm
+          ? 'Não deu pra medir o encaixe desta vez: o microfone pegou pouca voz. Rima mais perto do microfone.'
+          : 'Não deu pra medir o encaixe: o jogo não sabe o BPM desse beat. Com os beats do jogo ou com o seu MP3 ele mede sozinho.'
+        : `Medido pelo seu microfone em cima do beat de ${Math.round(fim.ritmo.bpm)} BPM. Acima de 50% você está no beat; acima de 70%, cravado. Com fone de ouvido a medida fica mais limpa.`}</p>`}
       ${fim.vicios && fim.vicios.length > 0 && html`<div class="aviso-linha">Vício de fala: ${fim.vicios.map(([p, n]) => `"${p}" ${n} vezes`).join(', ')}. Tenta trocar por pausa ou por rima.</div>`}
     </section>`}
     <section class="placa">

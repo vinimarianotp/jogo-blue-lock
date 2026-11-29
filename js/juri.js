@@ -1,6 +1,6 @@
 // juri.js — o Jurado IA: monta o pedido de avaliação de uma vez (verso falado,
 // já transcrito) e as medidas de ritmo que dá pra tirar do texto.
-import { silabas, limpar } from './rima.js';
+import { silabas, limpar, analisarVersos } from './rima.js';
 
 export function contarSilabas(texto) {
   let n = 0;
@@ -86,4 +86,43 @@ Decida quem levou o ROUND, pesando: flow e encaixe no beat, qualidade das rimas,
 
 Responda só com um JSON neste formato, sem mais nada:
 {"vencedor":"A","motivo":"uma frase de jurado, em português do Brasil, com até 110 caracteres, dizendo por que levou"}`;
+}
+
+/**
+ * O medidor devolve um número bruto bem rígido (voz de gente nunca crava 100% numa grade).
+ * Esta curva traz pra uma escala que faz sentido pra quem rima: quem está no beat fica acima de 50.
+ */
+export function ajustarEncaixe(bruto) {
+  if (bruto == null || bruto < 0) return -1;
+  return Math.round(100 * Math.sqrt(Math.min(100, bruto) / 100));
+}
+
+export function rotuloDoEncaixe(v) {
+  if (v == null || v < 0) return 'não medido';
+  return v >= 70 ? 'cravado no beat' : v >= 50 ? 'no beat' : v >= 33 ? 'oscilando' : 'fora do beat';
+}
+
+/**
+ * Jurado automático: quando não tem IA disponível, o jogo mesmo dá a nota com o que consegue medir
+ * (rimas detectadas, encaixe no beat, pausas, muletas). Não julga punchline nem fatality.
+ */
+export function notaAutomatica({ versos, medidas, ritmo }) {
+  const a = analisarVersos(versos);
+  const n = versos.length;
+  const limitar = (v) => Math.max(0, Math.min(10, Math.round(v * 10) / 10));
+  const porPar = n > 1 ? a.pontos / (n - 1) : 0;
+  const rima = n ? 2 + 4 * porPar : 0;
+  let flow;
+  if (ritmo && ritmo.encaixe >= 0) flow = 3 + 7 * (ritmo.encaixe / 100);
+  else flow = n ? Math.max(2, Math.min(9, 9.5 - ((medidas && medidas.variacao) || 0) / 8)) : 0;
+  const pausas = ritmo ? ritmo.pausas || 0 : 0;
+  const vicios = viciosDeFala(versos);
+  flow -= Math.min(3, pausas * 0.7) + Math.min(2, vicios.length);
+  const partes = [];
+  partes.push(a.rimas.length === 1 ? '1 rima' : `${a.rimas.length} rimas`);
+  if (a.combo >= 3) partes.push(`combo de ${a.combo}`);
+  if (ritmo && ritmo.encaixe >= 0) partes.push(`${rotuloDoEncaixe(ritmo.encaixe)} (${ritmo.encaixe}%)`);
+  if (pausas) partes.push(pausas === 1 ? '1 pausa longa' : `${pausas} pausas longas`);
+  if (vicios.length) partes.push(`muleta "${vicios[0][0]}"`);
+  return { flow: limitar(flow), rima: limitar(rima), punchline: 0, fatality: 0, comentario: partes.join(', ') + '.' };
 }
