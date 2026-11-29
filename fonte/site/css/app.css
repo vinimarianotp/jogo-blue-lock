@@ -1717,10 +1717,18 @@ h3 {
 }
 
 .passar-botao {
-  width: 100%;
-  min-height: 58px;
   flex-direction: column;
   gap: 3px;
+}
+
+.passar-pro-robo {
+  width: 100%;
+  min-height: 58px;
+}
+
+.no-ar-linha.grande {
+  font-size: clamp(18px, 4.6vw, 24px);
+  padding: 10px 0 6px;
 }
 
 .passar-botao small {

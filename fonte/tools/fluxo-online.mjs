@@ -52,7 +52,7 @@ await A.getByRole('button', { name: /Começar batalha/ }).click();
 for (const p of [A, B, C]) await p.waitForSelector('.arena', { timeout: 5000 });
 ok(true, 'os três entraram no palco');
 
-const terminar = async (p) => { await p.locator('.passar-botao').click(); await p.waitForSelector('.passar-botao', { state: 'detached', timeout: 5000 }); };
+const terminar = async (p) => { await p.locator('.passar-botao').click(); await p.locator('.passar-botao').click(); await p.waitForSelector('.passar-botao', { state: 'detached', timeout: 5000 }); }; // passar a vez só vale no segundo toque
 const jogarVez = async (linhas) => {
   // descobre quem está com o mic
   let ativo = null;

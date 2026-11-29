@@ -19,6 +19,8 @@ for (const [nome, w, h] of [['cel', 390, 844], ['pc', 1280, 800]]) {
   await p.goto(BASE + '#treino');
   // Robô MC: fala, espera, ele responde sozinho (texto + voz)
   await falar(p, ['Robô, cheguei pra te desligar da tomada']);
+  await p.waitForTimeout(1700);
+  await p.locator('.passar-pro-robo').click();
   await p.waitForSelector('.caderno p.robo', { timeout: 9000 });
   const falou = await p.evaluate(() => window.__falou || '');
   console.log(falou.length > 20 ? '  ok  robô respondeu sozinho e em voz alta' : 'FALHOU robô não falou');

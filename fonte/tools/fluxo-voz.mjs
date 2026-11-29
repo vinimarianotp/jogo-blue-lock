@@ -33,6 +33,7 @@ const nSil = await nivel(C, outro);
 ok(nSil < 0.01, `quem não está na vez fica mudo (${nSil.toFixed(3)})`);
 ok(await ativo.evaluate(() => window.__sala.micAberto()), 'microfone do MC aberto e medidor de ritmo ligado: ' + (await ativo.evaluate(() => !!window.__sala.medidor)));
 await ativo.locator('.passar-botao').click();
+await ativo.locator('.passar-botao').click();
 await C.waitForSelector('.voto-ia em', { timeout: 15000 }).catch(() => {});
 const ficha = await C.locator('.voto-ia').first().innerText().catch(() => '');
 ok(/medido pelo microfone/.test(ficha), 'ficha do Jurado IA traz a medida do microfone: ' + ficha.replace(/\s+/g, ' ').slice(0, 170));

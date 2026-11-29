@@ -173,7 +173,11 @@ Responda em português do Brasil, neste formato exato e nada além disso:
 - uma linha em branco;
 - uma linha começando com "JURADO:" com uma nota de 0 a 10 pro verso DELE (flow, rima, punchline e fatality) e uma dica prática de uma frase.`;
 
-/** Batalha contra o Robô MC. Funciona sempre: com IA quando tem, senão com o repertório do próprio jogo. */
+/**
+ * Batalha contra o Robô MC, por vez cronometrada (igual batalha de verdade): você tem o seu tempo e ele só
+ * entra quando o tempo acaba ou quando você passa a vez. Ele nunca corta você no meio por causa de uma pausa.
+ * Funciona sempre: com IA quando tem, senão com o repertório do próprio jogo.
+ */
 function RoboMC({ beat }) {
   const [ia, setIa] = useState(null);
   const [fala, setFala] = useState(null); // voz do robô (pode não existir neste aparelho)
@@ -181,22 +185,26 @@ function RoboMC({ beat }) {
   const [troca, setTroca] = useState([]); // a batalha até aqui: [{ quem: 'eu' | 'robo', linhas, juri }]
   const [pensando, setPensando] = useState(false);
   const [comBeat, setComBeat] = useState(false);
+  const [segundos, setSegundos] = useState(25);
+  const [fimDaVez, setFimDaVez] = useState(0); // 0 = não é minha vez agora
   const versoRef = useRef('');
-  const espera = useRef(null);
   const ocupado = useRef(false);
   versoRef.current = verso;
+  useTique(250, fimDaVez > 0);
 
+  const inicioDaVez = useRef(0);
   const desafiar = async () => {
-    const meu = versoRef.current.trim().slice(0, 600);
-    if (!meu || ocupado.current) return;
+    if (ocupado.current) return;
     ocupado.current = true;
+    setFimDaVez(0);
     setPensando(true);
-    clearTimeout(espera.current);
     await voz.parar(); // o robô não fala por cima do seu microfone
+    await new Promise((r) => setTimeout(r, 350)); // deixa a última frase do ditado chegar
+    const meu = versoRef.current.trim().slice(0, 800);
     const meus = meu.split('\n').filter(Boolean);
     let linhas = null;
     let juri = '';
-    if (ia) {
+    if (ia && meus.length) {
       try {
         const r = await ia(PEDIDO_DO_ROBO(meu));
         const [rimas, nota] = String(r.text || '').split(/\n\s*JURADO:\s*/i);
@@ -213,30 +221,19 @@ function RoboMC({ beat }) {
       // sem IA (ou ela falhou): o repertório do próprio Robô, na rima em que você fechou
       const r = respostaDoRobo(meus);
       linhas = [r.abertura, ...r.linhas];
-      const n = notaAutomatica({ versos: meus, medidas: medirFlow(meus, 0), ritmo: null });
-      juri = `flow ${n.flow} · rima ${n.rima}. ${n.comentario}`;
+      if (meus.length) {
+        const n = notaAutomatica({ versos: meus, medidas: medirFlow(meus, 0), ritmo: null });
+        juri = `flow ${n.flow} · rima ${n.rima}. ${n.comentario}`;
+      } else juri = 'nota 0: o jogo não ouviu nenhum verso seu nessa vez.';
     }
-    setTroca((t) => [...t, { quem: 'eu', linhas: meus }, { quem: 'robo', linhas, juri }].slice(-8));
+    setTroca((t) => [...t, { quem: 'eu', linhas: meus.length ? meus : ['(não rimou)'] }, { quem: 'robo', linhas, juri }].slice(-8));
     setVerso('');
     torcida(2);
     if (fala) fala.speak(linhas.join('. '), { rate: 1.15 }).catch(() => {});
     ocupado.current = false;
     setPensando(false);
   };
-  const desafiarRef = useRef(desafiar);
-  desafiarRef.current = desafiar;
-  // parou de falar por uns 2,5 s: o robô responde sozinho
-  const agendar = () => {
-    clearTimeout(espera.current);
-    espera.current = setTimeout(() => desafiarRef.current(), 2500);
-  };
-  const voz = useVoz({
-    aoVerso: (t) => {
-      setVerso((v) => (v ? v + '\n' : '') + t);
-      agendar();
-    },
-    aoParcial: (t) => t && clearTimeout(espera.current),
-  });
+  const voz = useVoz({ aoVerso: (t) => setVerso((v) => (v ? v + '\n' : '') + t) });
   useEffect(() => {
     let vivo = true;
     // `sample` é uma função: tem que guardar com () => s, senão o estado chama ela em vez de guardar
@@ -244,11 +241,27 @@ function RoboMC({ beat }) {
     usar('tts').then((t) => vivo && setFala(() => t));
     return () => {
       vivo = false;
-      clearTimeout(espera.current);
       pararBeat();
     };
   }, []);
   useEffect(() => () => fala && fala.stop && fala.stop(), [fala]);
+  // o tempo da vez acabou: o Robô entra
+  const resto = fimDaVez ? Math.max(0, fimDaVez - Date.now()) : 0;
+  useEffect(() => {
+    if (fimDaVez && resto <= 0) desafiar();
+  });
+  const comecarVez = () => {
+    if (fala) fala.stop();
+    destravarAudio();
+    setVerso('');
+    if (voz.pronto && !voz.ouvindo) voz.alternar(); // o microfone tem que nascer deste toque
+    inicioDaVez.current = Date.now();
+    setFimDaVez(Date.now() + segundos * 1000);
+  };
+  // toque duplo no botão de começar não pode virar "passar a vez" sem querer
+  const passarProRobo = () => {
+    if (Date.now() - inicioDaVez.current > 1500) desafiar();
+  };
   const alternarBeat = () => {
     destravarAudio();
     if (comBeat) pararBeat();
@@ -256,18 +269,26 @@ function RoboMC({ beat }) {
     setComBeat(!comBeat);
   };
   const zerar = () => {
-    clearTimeout(espera.current);
     if (fala) fala.stop();
+    voz.parar();
+    setFimDaVez(0);
     setVerso('');
     setTroca([]);
   };
+  const naVez = fimDaVez > 0;
   return html`<section class="placa" style="border-color:var(--rosa)">
     <h2><${Icone} n="robo" /> Batalhe contra o Robô MC</h2>
-    <p class="muted" style="font-size:14.5px">Ele não tem dó: responde na rima em que você fechou e vem pra cima. Toca no microfone, manda o verso e, quando você parar de falar, ele devolve${fala ? ' em voz alta' : ''}.${ia ? '' : ' Sem IA ligada, ele usa o repertório de batalha do próprio jogo.'}</p>
-    <${BotaoDeVoz} voz=${voz} dica="Toque e mande seu verso falando." />
+    <p class="muted" style="font-size:14.5px">Ele não tem dó: responde na rima em que você fechou e vem pra cima. Você rima no seu tempo, sem ser cortado; ele só entra quando o tempo acaba ou quando você passa a vez.${ia ? '' : ' Sem IA ligada, ele usa o repertório de batalha do próprio jogo.'}</p>
+    ${!naVez && !pensando && html`<div class="campo"><span>Tempo de cada vez sua</span><${Segmento} rotulo="Tempo da vez" valor=${segundos} aoEscolher=${setSegundos} opcoes=${[{ v: 25, t: '25 s' }, { v: 45, t: '45 s' }, { v: 60, t: '60 s' }]} /></div>`}
+    ${voz.pronto === false && html`<div class="aviso-linha">Aqui o jogo não consegue transcrever sua voz (funciona no Chrome). Dá pra rimar em voz alta no seu tempo, mas o Robô responde sem saber o que você disse.</div>`}
+    ${naVez
+      ? html`<div class="voz">
+          <p class="no-ar-linha"><i></i> Sua vez: ${Math.ceil(resto / 1000)} s · ${voz.parcial || (voz.ouvindo ? 'solta o verso' : 'rimando')}</p>
+          <button type="button" class="btn papel passar-botao passar-pro-robo" onClick=${passarProRobo}>Passar pro Robô <small>ou espere o tempo acabar</small></button>
+        </div>`
+      : html`<button type="button" class="btn rosa mic-botao" aria-pressed="false" disabled=${pensando} onClick=${comecarVez}><${Icone} n="mic" /> ${pensando ? 'O Robô tá vindo…' : troca.length ? 'Minha vez de novo' : 'Começar minha vez'}</button>`}
     ${verso && html`<div class="caderno" style="max-height:none">${verso.split('\n').map((l, i) => html`<p key=${i}>${l}</p>`)}</div>`}
     <div class="linha-botoes">
-      <button type="button" class="btn rosa" disabled=${pensando || !verso.trim()} onClick=${desafiar}><${Icone} n="robo" /> ${pensando ? 'O Robô tá vindo…' : 'Mandar pro Robô'}</button>
       <button type="button" class="btn fantasma" onClick=${alternarBeat}><${Icone} n=${comBeat ? 'parar' : 'tocar'} /> ${comBeat ? 'Desligar o beat' : 'Ligar o beat'}</button>
       ${(verso || troca.length > 0) && html`<button type="button" class="btn fantasma" onClick=${zerar}>Zerar a batalha</button>`}
     </div>

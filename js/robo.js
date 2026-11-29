@@ -159,7 +159,8 @@ export function respostaDoRobo(versos, rand = Math.random) {
   }
   const linhas = escolher(lista, Math.min(4, lista.length), rand);
   const abre = ABERTURAS[Math.floor(rand() * ABERTURAS.length)];
-  return { abertura: ultimo ? abre(ultimo) : ABERTURAS[4](), linhas, naRima };
+  const mudo = ['Ficou mudo? Então escuta e aprende:', 'Travou, né? Agora é comigo:', 'Cadê a rima? Deixa que eu mostro:'];
+  return { abertura: ultimo ? abre(ultimo) : mudo[Math.floor(rand() * mudo.length)], linhas, naRima };
 }
 
 export const _BARRAS = BARRAS;
