@@ -1,0 +1,40 @@
+// Site: a voz do MC da vez chega nos outros aparelhos? (ALVO=web, broker local, microfone falso do Chromium)
+import { lancar, BASE, preparar, relatorio, falar } from './comum.mjs';
+const b = await lancar();
+b.on('disconnected', () => console.log('NAVEGADOR FECHOU'));
+const ok = (c, m) => { console.log((c ? '  ok  ' : 'FALHOU ') + m); if (!c) process.exitCode = 1; };
+const abrir = async (r) => preparar(await (await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] })).newPage(), `[${r}] `);
+const entrar = async (p, nome, papel) => { await p.fill('#entrada-nome', nome); await p.locator('.papel-op', { hasText: papel }).first().click(); await p.locator('form button[type=submit]').click(); };
+const A = await abrir('A'); await A.goto(BASE + '?teste=1');
+await A.getByRole('button', { name: 'Criar sala' }).click(); await entrar(A, 'Kaique', 'Batalhador');
+await A.waitForSelector('text=Sortear times', { timeout: 9000 });
+const codigo = (await A.locator('.codigo').innerText()).toLowerCase();
+const B = await abrir('B'); await B.goto(BASE + '?teste=1#sala-' + codigo); await entrar(B, 'Bia', 'Batalhador');
+const C = await abrir('C'); await C.goto(BASE + '?teste=1#sala-' + codigo); await entrar(C, 'Juiz', 'Jurado');
+await C.waitForSelector('text=Esperando Kaique', { timeout: 12000 });
+ok(true, 'três aparelhos (contextos separados) na mesma sala pelo broker');
+const ligados = async (p) => p.evaluate(() => { const v = window.__sala && window.__sala.voz; return v ? Object.values(v.estado().pares) : null; });
+let estC = null;
+for (let t = 0; t < 40; t++) { estC = await ligados(C); if (estC && estC.length === 2 && estC.every((x) => x === 'conectado')) break; await C.waitForTimeout(500); }
+ok(estC && estC.length === 2 && estC.every((x) => x === 'conectado'), 'jurado ligou o áudio com os dois MCs: ' + JSON.stringify(estC));
+await A.getByText('+ Entrar no time A').click(); await B.getByText('+ Entrar no time B').click();
+await A.waitForFunction(() => document.querySelectorAll('.vaga.cheia').length === 2, null, { timeout: 6000 });
+await A.getByRole('button', { name: /Começar batalha/ }).click();
+let ativo = null;
+for (let t = 0; t < 60 && !ativo; t++) { for (const p of [A, B]) if (await p.locator('.mic-botao, .passar-botao').count()) ativo = p; if (!ativo) await A.waitForTimeout(250); }
+await falar(ativo, ['Cheguei na batalha com o coração', 'Minha rima é pura emoção']);
+await C.waitForSelector('.selo-voz.ok', { timeout: 8000 }).catch(() => {});
+ok((await C.locator('.selo-voz.ok').count()) === 1, 'jurado vê o selo "ao vivo" do MC da vez');
+const nivel = async (ouvinte, falante) => ouvinte.evaluate((pid) => { const s = window.__sala; const j = s.jogadores.find((x) => x.pid === pid); let m = 0; return new Promise((r) => { let n = 0; const t = setInterval(() => { m = Math.max(m, s.voz.nivelDe(j.peer)); if (++n > 30) { clearInterval(t); r(m); } }, 50); }); }, await falante.evaluate(() => window.__sala.pid));
+const outro = ativo === A ? B : A;
+const nC = await nivel(C, ativo); const nO = await nivel(outro, ativo);
+ok(nC > 0.01 && nO > 0.01, `o som do microfone do MC chega no jurado (${nC.toFixed(3)}) e no adversário (${nO.toFixed(3)})`);
+const nSil = await nivel(C, outro);
+ok(nSil < 0.01, `quem não está na vez fica mudo (${nSil.toFixed(3)})`);
+ok(await ativo.evaluate(() => window.__sala.micAberto()), 'microfone do MC aberto e medidor de ritmo ligado: ' + (await ativo.evaluate(() => !!window.__sala.medidor)));
+await ativo.locator('.passar-botao').click();
+await C.waitForSelector('.voto-ia em', { timeout: 15000 }).catch(() => {});
+const ficha = await C.locator('.voto-ia').first().innerText().catch(() => '');
+ok(/medido pelo microfone/.test(ficha), 'ficha do Jurado IA traz a medida do microfone: ' + ficha.replace(/\s+/g, ' ').slice(0, 170));
+await b.close();
+relatorio();

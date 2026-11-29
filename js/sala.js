@@ -1,0 +1,964 @@
+// sala.js — a sala de batalha vista pela tela.
+//
+// SalaOnline: várias pessoas com a página aberta. Tudo viaja pela PRESENÇA da
+// sala ao vivo do Claude (cada pessoa publica um objeto pequeno com perfil e
+// ações; o dono da sala publica também o estado do jogo). Não usa eventos nem
+// banco, então quem só tem permissão de ver também joga.
+//
+// SalaLocal: todo mundo no mesmo aparelho (roda presencial). Mesmo motor, sem rede.
+//
+// As duas têm a mesma cara pra interface: estado, jogadores, ações e eventos.
+
+import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, timeDe, juradosDe, podeRimar, podeJulgar } from './motor.js';
+import { analisarVersos } from './rima.js';
+import { usar, idAleatorio, bytesJson } from './plataforma.js';
+import { medirFlow, montarPedido, montarDecisao } from './juri.js';
+import { aoBater } from './audio.js';
+import { vozDisponivel, criarVozAoVivo } from './aovivo.js';
+import { bpmDoBeat } from './musica.js';
+
+export const LIMITE_DA_SALA = 20; // no máximo 20 pessoas por sala (rimando, julgando ou assistindo)
+import { criarMedidorDeRitmo } from './ritmo.js';
+
+/** No site (fora do Claude) dá pra usar o microfone de verdade: voz ao vivo e medida do beat. */
+const noSite = () => !!(window.claude && window.claude.web);
+
+const ASSENTAR_MS = 1300; // quem criou a sala espera isso antes de assumir que está sozinho
+const ASSENTAR_VISITA_MS = 4500; // quem entrou por código espera mais: a sala já deve ter dono
+const PASSO_MS = 2500; // cada pessoa mais nova espera um pouco mais pra assumir a sala
+const TRAVADO_MS = 5000; // dono parado (aba dormindo): alguém assume
+const MAX_LINHA = 100;
+const LINHAS_NA_PRESENCA = 3;
+
+export const CODIGO_OK = /^[a-z0-9]{4,8}$/;
+export const novoCodigo = () => idAleatorio(5);
+
+class Base {
+  constructor() {
+    this._mud = new Set();
+    this._evt = new Set();
+    this.versos = []; // versos da vez atual: [{ pid, seq, texto, rima }]
+    this.mesa = []; // conversa da mesa dos jurados (só jurado recebe)
+    this.versosK = '';
+    this.rascunho = '';
+    this.estado = null;
+    this.jogadores = [];
+    this._conhecidos = new Map();
+    this._fotoEtapa = '';
+  }
+
+  aoMudar(cb) {
+    this._mud.add(cb);
+    return () => this._mud.delete(cb);
+  }
+
+  aoEvento(cb) {
+    this._evt.add(cb);
+    return () => this._evt.delete(cb);
+  }
+
+  _avisar() {
+    for (const cb of this._mud) cb();
+  }
+
+  _evento(ev) {
+    for (const cb of this._evt) {
+      try {
+        cb(ev);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  }
+
+  jogador(pid) {
+    return this.jogadores.find((j) => j.pid === pid) || this._conhecidos.get(pid) || { pid, nome: 'MC', avatar: '', papel: 'mc', on: false };
+  }
+
+  get bat() {
+    return this.estado ? this.estado.bat : null;
+  }
+
+  vez() {
+    return this.estado ? vezAtual(this.estado.bat, this.estado.cfg) : null;
+  }
+
+  relogio() {
+    return Date.now() + (this.offset || 0);
+  }
+
+  /** ms que faltam pra etapa atual acabar (0 quando não há relógio correndo). */
+  restante() {
+    const b = this.bat;
+    if (!b || !b.fim) return 0;
+    return Math.max(0, b.fim - this.relogio());
+  }
+
+  jurados() {
+    return this.bat ? juradosDe(this.bat, this.jogadores) : [];
+  }
+
+  /** Compara o estado novo com o anterior e avisa a tela das viradas de etapa. */
+  _notarEtapa() {
+    const b = this.bat;
+    const foto = b ? `${b.id}|${b.rd}|${b.et}|${b.i}` : this.estado ? this.estado.fase : '';
+    if (foto === this._fotoEtapa) return;
+    const primeira = this._fotoEtapa === '';
+    this._fotoEtapa = foto;
+    // saiu de uma vez: manda pro Jurado IA antes de limpar os versos
+    if (this._vezViva && (!b || b.et !== 'vez' || chaveVez(b) !== this._vezViva.k)) {
+      const reg = this._vezViva;
+      this._vezViva = null;
+      const textos = this.versos.map((v) => v.texto);
+      (this._falas = this._falas || []).push({ k: reg.k, time: reg.time, pid: reg.pid, versos: textos });
+      this._julgar(reg, textos);
+    }
+    if (b && b.et === 'intro') this._falas = [];
+    if (b && b.et === 'voto') this._decidirRound(chaveRound(b));
+    if (b && b.et === 'vez') {
+      const k = chaveVez(b);
+      if (k !== this.versosK) {
+        this.versosK = k;
+        this.versos = [];
+        this.rascunho = '';
+      }
+      const vez = vezAtual(b, this.estado.cfg);
+      if (vez && !primeira) this._vezViva = { k, pid: vez.pid, time: vez.time, ms: vez.ms, inicio: Date.now() };
+    }
+    if (b && b.et === 'intro' && b.rd === 1) {
+      this.versos = [];
+      this.versosK = '';
+      this.mesa = [];
+    }
+    this._microfoneNoAr();
+    // Quem acabou de entrar não precisa ouvir o gongo de uma etapa que já estava rolando.
+    this._evento({ tipo: 'etapa', et: b ? b.et : this.estado ? this.estado.fase : '', bat: b, entrando: primeira });
+  }
+
+  // ------------------------------------------------ microfone de verdade (só no site)
+
+  /** Abre o microfone (tem que nascer de um toque). Liga a voz ao vivo e o medidor de ritmo. */
+  async abrirMic() {
+    if (!noSite()) return false;
+    if (!this.voz && this.local && vozDisponivel()) this.voz = criarVozAoVivo({ canal: { emitir() {}, escutar: () => () => {} }, meuPeer: 'local', aoMudar: () => this._avisar() });
+    if (!this.voz) return false;
+    const ok = await this.voz.ligarMic();
+    if (ok && !this.medidor) this.medidor = criarMedidorDeRitmo({ fluxo: this.voz.fluxoDoMic() });
+    this._microfoneNoAr();
+    this._avisar();
+    return ok;
+  }
+
+  micAberto() {
+    return !!(this.voz && this.voz.micLigado());
+  }
+
+  /** Só quem está com a vez transmite; o medidor de ritmo acompanha a vez. */
+  _microfoneNoAr() {
+    if (!this.voz) return;
+    const minha = this.minhaVez();
+    this.voz.transmitir(minha && !this.local);
+    if (!this.medidor) return;
+    const k = minha ? chaveVez(this.bat) : '';
+    if (k && this._medindo !== k) {
+      this._medindo = k;
+      const cfg = this.estado.cfg;
+      this.medidor.comecar({ bpm: bpmDoBeat(cfg.beat) || cfg.bpm || 0, inicio: this._ultimaBatida || performance.now() });
+    } else if (!k && this._medindo) {
+      const chave = this._medindo;
+      this._medindo = '';
+      this._guardarRitmo(chave, this.medidor.parar());
+    }
+  }
+
+  _guardarRitmo(k, r) {
+    if (!r) return;
+    // quase não falou: o que o microfone pegou foi o beat vazando da caixa, então não vale como encaixe
+    const quaseMudo = r.falando != null && r.falando < 12;
+    this.meuRitmo = { k, encaixe: r.encaixe == null || quaseMudo ? -1 : r.encaixe, pausas: r.pausas || 0, maiorPausa: r.maiorPausa || 0, ataques: r.ataques || 0 };
+    this._ritmoPronto(this.meuRitmo);
+  }
+
+  _ritmoPronto() {}
+
+  /** No fim do round, o Jurado IA compara as vezes e crava quem levou (só quem manda na sala pergunta). */
+  async _decidirRound(kRound) {
+    const m = this.motor;
+    const e = this.estado;
+    const falas = (this._falas || []).slice();
+    if (!m || !e || !e.cfg.ia || this.iaFora || this._decidido === kRound || !falas.some((f) => f.versos.length)) return;
+    this._decidido = kRound;
+    const ia = await usar('sample');
+    if (!ia) {
+      this.iaFora = true;
+      return;
+    }
+    if (this.motor !== m || !m.iaDecidindo(kRound)) return;
+    await new Promise((r) => setTimeout(r, 1100)); // espera a medida do microfone da última vez
+    const bat = m.e.bat;
+    if (this.motor !== m || !bat) return;
+    const bpm = bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0;
+    const nome = (t) => bat['n' + t] || bat[t].map((pid) => this.jogador(pid).nome).join(' e ');
+    try {
+      const r = await ia.json(montarDecisao({ falas: falas.map((f) => ({ time: f.time, mc: this.jogador(f.pid).nome, versos: f.versos, ritmo: this.ritmoDe ? this.ritmoDe(f.pid, f.k) : null })), nomeA: nome('A'), nomeB: nome('B'), bpm }));
+      if (this.motor === m) m.iaDecisao(kRound, r && typeof r === 'object' ? r : {});
+    } catch (err) {
+      if (this.motor === m) m.iaDecisao(kRound, {});
+      const c = err && err.code;
+      if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared') this.iaFora = true;
+    }
+  }
+
+  /** Só quem manda na sala chama o Jurado IA; a nota entra no estado e vale um voto no round. */
+  async _julgar(reg, versos) {
+    const m = this.motor;
+    const e = this.estado;
+    if (!m || !e || !e.cfg.ia || !versos.length || this.iaFora) return;
+    const ia = await usar('sample');
+    if (!ia) {
+      this.iaFora = true;
+      return;
+    }
+    if (this.motor !== m || !m.iaInicio(reg.k)) return;
+    await new Promise((r) => setTimeout(r, 900)); // dá tempo da medida do microfone do MC chegar
+    if (this.motor !== m || !m.e.bat) return;
+    const bat = m.e.bat;
+    const ritmo = this.ritmoDe ? this.ritmoDe(reg.pid, reg.k) : null;
+    const segundos = Math.max(1, Math.round((Date.now() - reg.inicio) / 1000));
+    const bpm = bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0;
+    const rival = bat[reg.time === 'A' ? 'B' : 'A'].map((pid) => this.jogador(pid).nome).join(' e ');
+    try {
+      const r = await ia.json(montarPedido({ versos, medidas: medirFlow(versos, segundos), bpm, segundos, mc: this.jogador(reg.pid).nome, adversario: rival, ritmo }));
+      if (this.motor === m) m.iaNota(reg.k, { ...(r && typeof r === 'object' ? r : {}), ritmo });
+    } catch (err) {
+      if (this.motor === m) m.iaFalhou(reg.k);
+      const c = err && err.code;
+      if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared') this.iaFora = true;
+    }
+  }
+
+  /** Registra um verso novo da vez e descobre se ele rimou. */
+  _novoVerso(pid, seq, texto) {
+    if (this.versos.some((v) => v.seq === seq)) return;
+    this.versos.push({ pid, seq, texto, rima: null });
+    this.versos.sort((a, b) => a.seq - b.seq);
+    const analise = analisarVersos(this.versos.map((v) => v.texto));
+    for (const v of this.versos) v.rima = null;
+    for (const r of analise.rimas) if (this.versos[r.linha]) this.versos[r.linha].rima = r;
+    const idx = this.versos.findIndex((v) => v.seq === seq);
+    const rima = this.versos[idx] ? this.versos[idx].rima : null;
+    this._evento({ tipo: 'verso', pid, texto, rima, combo: analise.combo, pontos: analise.pontos });
+  }
+}
+
+// ------------------------------------------------------------------ online
+
+/** Canal de presença: uma sala com nome, ou (se a plataforma negar) o saguão filtrado pelo código. */
+function canalDeSala(sala) {
+  return {
+    set: (patch) => sala.presence(patch).catch((e) => console.warn('presença', e && e.code)),
+    pares: () => sala.peers(),
+    ouvir: (cb, erro) => sala.onPeers(cb, erro),
+    conectado: () => sala.connected(),
+    sair: () => sala.leave().catch(() => {}),
+    emitir: (topico, dados) => sala.emit(topico, dados).catch(() => {}),
+    escutar: (topico, cb) => sala.on(topico, cb),
+  };
+}
+
+function canalNoSaguao(room, codigo) {
+  const chaves = new Set();
+  return {
+    set: (patch) => {
+      for (const k of Object.keys(patch)) chaves.add(k);
+      return room.presence({ ...patch, sala: codigo }).catch((e) => console.warn('presença', e && e.code));
+    },
+    pares: () => room.peers().filter((p) => p.presence && p.presence.sala === codigo),
+    ouvir: (cb, erro) => room.onPeers(cb, erro),
+    conectado: () => room.connected(),
+    sair: () => {
+      const limpa = { sala: null };
+      for (const k of chaves) limpa[k] = null;
+      return room.presence(limpa).catch(() => {});
+    },
+  };
+}
+
+export class SalaOnline extends Base {
+  constructor({ codigo, perfil, pid, criar = false }) {
+    super();
+    this.criei = criar;
+    this.local = false;
+    this.codigo = codigo;
+    this.pid = pid;
+    this.perfil = { ...perfil };
+    this.souHost = false;
+    this.hostPid = null;
+    this.conectado = false;
+    this.offset = 0;
+    this.motor = null;
+    this._meu = {}; // cópia do que publiquei na presença
+    this._visto = new Map(); // pid -> contadores já vistos (pra virar evento uma vez só)
+    this._seq = 0;
+    this._linhas = [];
+    this._rxN = 0;
+    this._tmN = 0;
+    this._entrou = 0;
+    this._semDono = 0;
+    this._versaoVista = '';
+    this._desliga = [];
+    this.encerrada = null;
+  }
+
+  async entrar() {
+    const room = await usar('room');
+    if (!room) {
+      const e = new Error('sala ao vivo indisponível');
+      e.code = 'sem_sala';
+      throw e;
+    }
+    const nome = 'bdr-' + this.codigo;
+    let fim;
+    const morreu = (e) => {
+      this.encerrada = (e && e.code) || 'erro';
+      this.conectado = false;
+      this._avisar();
+    };
+    try {
+      const [a, b] = await Promise.all([room.join(nome), room.join(nome + '.h')]);
+      this.c1 = canalDeSala(a);
+      this.c2 = canalDeSala(b);
+    } catch (e) {
+      if (e && (e.code === 'not_granted' || e.code === 'revoked')) {
+        const err = new Error('sem acesso');
+        err.code = 'sem_sala';
+        throw err;
+      }
+      // Sem salas com nome: todo mundo no saguão, separado pelo código.
+      this.c1 = this.c2 = canalNoSaguao(room, this.codigo);
+    }
+    this._entrou = Date.now();
+    this._j = this._entrou;
+    this._semBatida = aoBater(() => {
+      this._ultimaBatida = performance.now();
+      if (this.medidor && this._medindo) this.medidor.batida(this._ultimaBatida);
+    });
+    this._publicarPerfil();
+    const recalcular = () => this._recalcular();
+    this._desliga.push(this.c1.ouvir(recalcular, morreu));
+    if (this.c2 !== this.c1) this._desliga.push(this.c2.ouvir(recalcular, morreu));
+    this._relogio = setInterval(() => this._pulso(), 250);
+    fim = () => this.sair();
+    this._aoSairDaPagina = fim;
+    addEventListener('pagehide', fim);
+    this._recalcular();
+    return this;
+  }
+
+  sair() {
+    if (this._saiu) return;
+    this._saiu = true;
+    clearInterval(this._relogio);
+    removeEventListener('pagehide', this._aoSairDaPagina);
+    for (const d of this._desliga) {
+      try {
+        d();
+      } catch {
+        /* já desligado */
+      }
+    }
+    if (this._semBatida) this._semBatida();
+    if (this.voz) this.voz.sair();
+    if (this.medidor) this.medidor.encerrar();
+    if (this.c2 && this.c2 !== this.c1) this.c2.sair();
+    if (this.c1) this.c1.sair();
+  }
+
+  _set(patch) {
+    Object.assign(this._meu, patch);
+    for (const k of Object.keys(patch)) if (patch[k] === null) delete this._meu[k];
+    return this.c1.set(patch);
+  }
+
+  _ritmoPronto(r) {
+    this._set({ rt: [r.k, r.encaixe, r.pausas, Math.round(r.maiorPausa * 10), r.ataques] });
+  }
+
+  /** Medida de ritmo que o MC publicou pra uma vez (ou null). */
+  ritmoDe(pid, k) {
+    const j = this.jogadores.find((x) => x.pid === pid);
+    const rt = j && j.pres && j.pres.rt;
+    if (!Array.isArray(rt) || rt[0] !== k) return null;
+    return { encaixe: Number(rt[1]), pausas: Number(rt[2]) || 0, maiorPausa: (Number(rt[3]) || 0) / 10, ataques: Number(rt[4]) || 0 };
+  }
+
+  _publicarPerfil() {
+    const p = this.perfil;
+    this._set({ id: this.pid, n: String(p.nome || 'MC').slice(0, 16), a: String(p.avatar || '').slice(0, 40), r: p.papel || 'mc', j: this._j });
+  }
+
+  // ---------------------------------------------------------- quem está aqui
+
+  _recalcular(quieto = false) {
+    if (this._saiu) return;
+    const agora = Date.now();
+    const antes = quieto ? this._assinatura() : '';
+    this.conectado = !!this.c1.conectado();
+    const pares1 = this.c1.pares();
+    const porPid = new Map();
+    const pidDoPeer = new Map();
+    for (const p of pares1) {
+      const pr = p.presence;
+      if (!pr || typeof pr.id !== 'string' || !pr.id) continue;
+      pidDoPeer.set(p.peer, pr.id);
+      const atual = porPid.get(pr.id);
+      if (!atual || p.sameTab || (!atual.sameTab && p.updatedAt > atual.updatedAt)) porPid.set(pr.id, p);
+    }
+    // Minha própria presença pode ainda não ter voltado da rede: uso a cópia local.
+    const lista = [];
+    for (const [pid, p] of porPid) {
+      const pr = pid === this.pid ? this._meu : p.presence;
+      lista.push({ pid, nome: String(pr.n || 'MC').slice(0, 16), avatar: String(pr.a || ''), papel: pr.r || 'mc', j: Number(pr.j) || 0, peer: p.peer, eu: pid === this.pid, on: true, pres: pr });
+    }
+    if (!porPid.has(this.pid)) {
+      const pr = this._meu;
+      lista.push({ pid: this.pid, nome: pr.n, avatar: pr.a, papel: pr.r, j: pr.j, peer: null, eu: true, on: true, pres: pr });
+    }
+    lista.sort((a, b) => a.j - b.j || (a.pid < b.pid ? -1 : 1));
+    // sala cheia: quem chegou depois do 20º fica de fora
+    if (lista.findIndex((x) => x.eu) >= LIMITE_DA_SALA && agora - this._entrou > 2500) {
+      this.lotada = true;
+      this.sair();
+      this._avisar();
+      return;
+    }
+    if (noSite() && vozDisponivel()) {
+      const eu = pares1.find((p) => p.sameTab);
+      if (eu && !this.voz) this.voz = criarVozAoVivo({ canal: this.c1, meuPeer: eu.peer, ice: (window.BDR_CONFIG || {}).ice, aoMudar: () => this._avisar() });
+      if (this.voz) this.voz.definirPares(lista.filter((j) => !j.eu && j.peer).map((j) => j.peer));
+    }
+    for (const j of lista) this._conhecidos.set(j.pid, { pid: j.pid, nome: j.nome, avatar: j.avatar, papel: j.papel, on: false });
+    this.jogadores = lista;
+
+    // Quem está publicando o estado do jogo?
+    const publicadores = [];
+    for (const p of this.c2.pares()) {
+      const hs = p.presence && p.presence.hs;
+      if (!hs || typeof hs !== 'object' || p.sameTab) continue;
+      const pid = pidDoPeer.get(p.peer);
+      const jog = pid && lista.find((x) => x.pid === pid);
+      if (!jog) continue; // fantasma: saiu da sala principal
+      publicadores.push({ pid, j: jog.j, hs });
+    }
+    // Vale a época mais nova; no empate, quem andou mais; no empate, o mais antigo na sala.
+    publicadores.sort((a, b) => (b.hs.ep || 0) - (a.hs.ep || 0) || (b.hs.v || 0) - (a.hs.v || 0) || a.j - b.j);
+    const melhor = publicadores[0] || null;
+    const meuJ = this._j;
+
+    if (this.motor) {
+      const { ep, v } = this.motor.e;
+      const o = melhor && melhor.hs;
+      if (o && (o.ep > ep || (o.ep === ep && (o.v > v || (o.v === v && melhor.j < meuJ))))) this._largarSala();
+    }
+    if (!this.motor) {
+      if (melhor) {
+        this._semDono = 0;
+        this._seguir(melhor);
+        // Dono travado (aba dormindo no celular): depois de um tempo, o próximo assume.
+        const b = melhor.hs.bat;
+        const atrasado = b && b.et !== 'fim' && b.fim && this.relogio() - b.fim;
+        if (atrasado > TRAVADO_MS) {
+          const fila = lista.filter((x) => x.pid !== melhor.pid);
+          const pos = fila.findIndex((x) => x.eu);
+          if (this.conectado && pos >= 0 && atrasado > TRAVADO_MS + pos * PASSO_MS) this._assumirSala(melhor.hs);
+        }
+      } else {
+        if (!this._semDono) this._semDono = agora;
+        const pos = lista.findIndex((x) => x.eu);
+        const espera = (this.estado ? 600 : this.criei ? ASSENTAR_MS : ASSENTAR_VISITA_MS) + pos * PASSO_MS;
+        // sem conexão não assume nada: evitaria voltar com um estado velho e atropelar a sala
+        if (this.conectado && agora - Math.max(this._semDono, this._entrou) >= espera) this._assumirSala(this.estado);
+      }
+    }
+    if (this.motor) this._alimentarMotor(lista);
+    this._derivarEventos(lista);
+    if (!quieto || antes !== this._assinatura()) this._avisar();
+  }
+
+  _assinatura() {
+    return `${this.souHost}|${this.hostPid}|${this._versaoVista}|${this.jogadores.length}|${this.conectado}`;
+  }
+
+  _seguir(pub) {
+    const hs = pub.hs;
+    const versao = `${hs.ep}.${hs.v}`;
+    this.hostPid = pub.pid;
+    this.souHost = false;
+    if (versao === this._versaoVista) return;
+    this._versaoVista = versao;
+    this.offset = (hs.t || Date.now()) - Date.now();
+    this.estado = hs;
+    this._notarEtapa();
+  }
+
+  _assumirSala(base) {
+    const estado = base ? JSON.parse(JSON.stringify(base)) : estadoInicial();
+    if (base) {
+      estado.ep = (base.ep || 0) + 1;
+      // Os prazos estavam no relógio do dono antigo: traz pro meu.
+      if (estado.bat && estado.bat.fim) estado.bat.fim -= this.offset || 0;
+      if (estado.bat && estado.bat.ab) estado.bat.ab -= this.offset || 0;
+    }
+    this.offset = 0;
+    this.motor = new Motor({ estado, analisar: analisarVersos });
+    this.motor._n = estado.nb || 0;
+    this.souHost = true;
+    this.hostPid = this.pid;
+    this.estado = this.motor.e;
+    this.motor.aoMudar((e) => {
+      this.estado = e;
+      this._publicarEstado();
+      this._notarEtapa();
+      this._avisar();
+    });
+    this._publicarEstado();
+    this._notarEtapa();
+  }
+
+  _largarSala() {
+    this.motor = null;
+    this.souHost = false;
+    this.c2.set({ hs: null });
+  }
+
+  _publicarEstado() {
+    if (!this.motor) return;
+    let hs = { ...this.motor.e, t: Date.now() };
+    // No saguão o estado divide os 4 KiB com o meu perfil: aperta se precisar.
+    const limite = this.c2 === this.c1 ? 2600 : 3800;
+    if (bytesJson(hs) > limite) {
+      const vivos = new Set(this.jogadores.map((j) => j.pid));
+      hs = { ...hs, pts: Object.fromEntries(Object.entries(hs.pts).filter(([pid]) => vivos.has(pid))) };
+    }
+    this.c2.set({ hs });
+  }
+
+  _alimentarMotor(lista) {
+    const m = this.motor;
+    const parts = lista.map((j) => ({ pid: j.pid, nome: j.nome, papel: j.papel, on: true }));
+    const bat = m.e.bat;
+    if (bat) {
+      for (const pid of [...bat.A, ...bat.B]) {
+        if (!parts.some((p) => p.pid === pid)) parts.push({ pid, nome: this.jogador(pid).nome, papel: 'mc', on: false });
+      }
+    }
+    m.definirParticipantes(parts);
+    for (const j of lista) {
+      const pr = j.pres;
+      let v = this._visto.get('h:' + j.pid);
+      if (!v) this._visto.set('h:' + j.pid, (v = { tm: -1 }));
+      if (Array.isArray(pr.tm) && pr.tm[0] !== v.tm) {
+        v.tm = pr.tm[0];
+        m.desejoTime(j.pid, pr.tm[1]);
+      }
+      // jurado escolhe o beat (no lobby ou na chave do camp)
+      if (Array.isArray(pr.bt) && pr.bt[0] !== v.bt) {
+        v.bt = pr.bt[0];
+        if (podeJulgar(j.papel)) m.configurar({ beat: String(pr.bt[1] || '') });
+      }
+      if (Array.isArray(pr.vt)) m.voto(j.pid, pr.vt[0], pr.vt[1]);
+      if (Array.isArray(pr.ln)) m.linhas(j.pid, pr.ln[0], pr.ln[1]);
+      if (typeof pr.fz === 'string') m.passar(j.pid, pr.fz);
+    }
+  }
+
+  _pulso() {
+    if (this._saiu) return;
+    if (this.motor) this.motor.tick();
+    else this._recalcular(true); // confere dono travado / sala sem dono mesmo sem ninguém mexer
+  }
+
+  /** Transforma mudanças na presença dos outros em eventos (verso, reação). */
+  _derivarEventos(lista) {
+    const bat = this.bat;
+    const vez = this.vez();
+    const k = bat && bat.et === 'vez' ? chaveVez(bat) : '';
+    let rascunho = '';
+    for (const j of lista) {
+      if (j.eu) continue;
+      const pr = j.pres;
+      let v = this._visto.get(j.pid);
+      const novo = !v;
+      if (novo) this._visto.set(j.pid, (v = { lnK: '', lnSeq: 0, rxN: 0 }));
+      if (vez && j.pid === vez.pid && k) {
+        if (Array.isArray(pr.ln) && pr.ln[0] === k && Array.isArray(pr.ln[1])) {
+          if (v.lnK !== k) {
+            v.lnK = k;
+            v.lnSeq = 0;
+          }
+          for (const par of pr.ln[1]) {
+            if (Array.isArray(par) && par[0] > v.lnSeq && typeof par[1] === 'string') {
+              v.lnSeq = par[0];
+              this._novoVerso(j.pid, par[0], par[1].slice(0, MAX_LINHA));
+            }
+          }
+        }
+        if (Array.isArray(pr.dg) && pr.dg[0] === k) rascunho = String(pr.dg[1] || '').slice(0, MAX_LINHA);
+      }
+      // recado da mesa: só entra na tela de quem está julgando esta batalha
+      if (Array.isArray(pr.ch) && this.souJurado()) {
+        for (const par of pr.ch) {
+          if (Array.isArray(par) && par[0] > (v.chSeq || 0) && typeof par[1] === 'string') {
+            v.chSeq = par[0];
+            this._recado(j.pid, par[0], par[1].slice(0, 140));
+          }
+        }
+      }
+      if (Array.isArray(pr.rx)) {
+        const n = Number(pr.rx[0]) || 0;
+        if (novo) v.rxN = n;
+        else if (n > v.rxN) {
+          v.rxN = n;
+          this._evento({ tipo: 'reacao', pid: j.pid, emoji: String(pr.rx[1] || '🔥').slice(0, 4) });
+        }
+      }
+    }
+    if (!vez || vez.pid !== this.pid) this.rascunho = rascunho;
+  }
+
+  // ------------------------------------------------------------ minhas ações
+
+  get eu() {
+    return this.jogador(this.pid);
+  }
+
+  mudarPerfil(patch) {
+    Object.assign(this.perfil, patch);
+    this._publicarPerfil();
+    this._recalcular();
+  }
+
+  escolherTime(time) {
+    this._tmN += 1;
+    this._set({ tm: [this._tmN, time || ''] });
+    this._recalcular();
+  }
+
+  reagir(emoji) {
+    this._rxN += 1;
+    this._set({ rx: [this._rxN, emoji] });
+    this._evento({ tipo: 'reacao', pid: this.pid, emoji, meu: true });
+  }
+
+  _recado(pid, seq, texto) {
+    if (this.mesa.some((m) => m.pid === pid && m.seq === seq)) return;
+    this.mesa = [...this.mesa, { pid, seq, texto }].slice(-30);
+  }
+
+  /** Conversa reservada dos jurados: o jogo só mostra pra quem está julgando. */
+  mandarRecado(texto) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (!limpo || !this.souJurado()) return false;
+    this._chN = (this._chN || 0) + 1;
+    this._ch = [...(this._ch || []), [this._chN, limpo]].slice(-4);
+    this._set({ ch: this._ch });
+    this._recado(this.pid, this._chN, limpo);
+    this._avisar();
+    return true;
+  }
+
+  minhaVez() {
+    const vez = this.vez();
+    return !!(this.bat && this.bat.et === 'vez' && vez && vez.pid === this.pid);
+  }
+
+  mandarLinha(texto) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINHA);
+    if (!limpo || !this.minhaVez()) return false;
+    const k = chaveVez(this.bat);
+    if (this._lnK !== k) {
+      this._lnK = k;
+      this._linhas = [];
+      this._seq = 0;
+    }
+    this._seq += 1;
+    this._linhas.push([this._seq, limpo]);
+    this._linhas = this._linhas.slice(-LINHAS_NA_PRESENCA);
+    this._set({ ln: [k, this._linhas], dg: [k, ''] });
+    this._novoVerso(this.pid, this._seq, limpo);
+    this._recalcular();
+    return true;
+  }
+
+  rascunhar(texto) {
+    if (!this.minhaVez()) return;
+    const agora = Date.now();
+    this._rascunhoPendente = String(texto || '').slice(0, MAX_LINHA);
+    if (this._rascunhoTimer) return;
+    const espera = Math.max(0, 180 - (agora - (this._rascunhoEm || 0)));
+    this._rascunhoTimer = setTimeout(() => {
+      this._rascunhoTimer = null;
+      this._rascunhoEm = Date.now();
+      if (this.minhaVez()) this._set({ dg: [chaveVez(this.bat), this._rascunhoPendente] });
+    }, espera);
+  }
+
+  passarVez() {
+    if (!this.minhaVez()) return;
+    this._set({ fz: chaveVez(this.bat) });
+    if (this.motor) this._recalcular();
+  }
+
+  souJurado() {
+    return this.jurados().includes(this.pid);
+  }
+
+  meuVoto() {
+    const b = this.bat;
+    if (!b || !Array.isArray(this._meu.vt) || this._meu.vt[0] !== chaveRound(b)) return null;
+    return this._meu.vt[1];
+  }
+
+  votar(time) {
+    const b = this.bat;
+    if (!b || b.et !== 'voto' || !this.souJurado()) return false;
+    this._set({ vt: [chaveRound(b), time] });
+    this._recalcular();
+    return true;
+  }
+
+  // -------------------------------------------------- comandos do dono da sala
+
+  _cmd(fn) {
+    if (!this.motor) return false;
+    const r = fn(this.motor);
+    return r;
+  }
+
+  configurar(patch) {
+    return this._cmd((m) => m.configurar(patch));
+  }
+
+  /** Quem é jurado (ou o dono) escolhe o beat da próxima batalha. */
+  escolherBeat(id) {
+    if (this.motor) return this.motor.configurar({ beat: id });
+    if (!podeJulgar(this.eu.papel)) return false;
+    this._btN = (this._btN || 0) + 1;
+    this._set({ bt: [this._btN, id] });
+    return true;
+  }
+
+  moverJogador(pid, time) {
+    return this._cmd((m) => m.desejoTime(pid, time));
+  }
+
+  embaralharTimes() {
+    return this._cmd((m) => m.embaralharTimes());
+  }
+
+  iniciarBatalha() {
+    return this._cmd((m) => m.iniciarBatalha());
+  }
+
+  pular() {
+    return this._cmd((m) => m.pular());
+  }
+
+  encerrarBatalha() {
+    return this._cmd((m) => m.encerrarBatalha());
+  }
+
+  criarCamp(dados) {
+    return this._cmd((m) => m.criarCamp(dados));
+  }
+
+  proximaLuta() {
+    return this._cmd((m) => m.proximaLuta());
+  }
+
+  encerrarCamp() {
+    return this._cmd((m) => m.encerrarCamp());
+  }
+}
+
+export async function entrarNaSala({ codigo, perfil, pid, criar = false }) {
+  const sala = new SalaOnline({ codigo, perfil, pid, criar });
+  await sala.entrar();
+  return sala;
+}
+
+/** A sala ao vivo existe pra este visitante? (false em link público ou sem login) */
+export async function temSalaAoVivo() {
+  return !!(await usar('room'));
+}
+
+// ------------------------------------------------------------------- local
+
+export class SalaLocal extends Base {
+  constructor({ jogadores = [] } = {}) {
+    super();
+    this.local = true;
+    this.codigo = '';
+    this.pid = 'aparelho';
+    this.souHost = true;
+    this.hostPid = 'aparelho';
+    this.conectado = true;
+    this.offset = 0;
+    this._n = 0;
+    this._seq = 0;
+    this.motor = new Motor({ analisar: analisarVersos });
+    this.estado = this.motor.e;
+    this.motor.aoMudar((e) => {
+      this.estado = e;
+      this._notarEtapa();
+      this._avisar();
+    });
+    for (const j of jogadores) this.adicionarJogador(j);
+    this._semBatida = aoBater(() => {
+      this._ultimaBatida = performance.now();
+      if (this.medidor && this._medindo) this.medidor.batida(this._ultimaBatida);
+    });
+    this._relogio = setInterval(() => this.motor.tick(), 250);
+    this._notarEtapa();
+  }
+
+  sair() {
+    clearInterval(this._relogio);
+    if (this._semBatida) this._semBatida();
+    if (this.voz) this.voz.sair();
+    if (this.medidor) this.medidor.encerrar();
+  }
+
+  get eu() {
+    return { pid: 'aparelho', nome: 'Este aparelho', avatar: '', papel: 'aparelho', eu: true, on: true };
+  }
+
+  _sincronizar() {
+    this.motor.definirParticipantes([...this.jogadores.map((j) => ({ pid: j.pid, nome: j.nome, papel: j.papel, on: true })), { pid: 'juri', nome: 'Jurados', papel: 'jurado', on: true }]);
+    this._avisar();
+  }
+
+  adicionarJogador({ nome, avatar }) {
+    this._n += 1;
+    const j = { pid: 'L' + this._n, nome: String(nome || 'MC ' + this._n).slice(0, 16), avatar: avatar || '', papel: 'mc', on: true, eu: false, j: this._n };
+    this.jogadores = [...this.jogadores, j];
+    this._sincronizar();
+    // quem chega já ocupa a primeira vaga livre
+    const { times, cfg } = this.motor.e;
+    if (this.motor.e.fase === 'lobby') {
+      const lado = times.A.length <= times.B.length ? 'A' : 'B';
+      if (times[lado].length < cfg.fmt) this.motor.desejoTime(j.pid, lado);
+    }
+    return j;
+  }
+
+  editarJogador(pid, patch) {
+    this.jogadores = this.jogadores.map((j) => (j.pid === pid ? { ...j, ...patch } : j));
+    this._sincronizar();
+  }
+
+  removerJogador(pid) {
+    this.jogadores = this.jogadores.filter((j) => j.pid !== pid);
+    this._sincronizar();
+  }
+
+  jurados() {
+    return ['juri'];
+  }
+
+  ritmoDe(pid, k) {
+    return this.meuRitmo && this.meuRitmo.k === k ? this.meuRitmo : null;
+  }
+
+  mudarPerfil() {}
+  escolherTime() {}
+  reagir(emoji) {
+    this._evento({ tipo: 'reacao', pid: 'aparelho', emoji, meu: true });
+  }
+
+  minhaVez() {
+    return !!(this.bat && this.bat.et === 'vez');
+  }
+
+  mandarLinha(texto) {
+    const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINHA);
+    const vez = this.vez();
+    if (!limpo || !this.minhaVez() || !vez) return false;
+    const k = chaveVez(this.bat);
+    if (this._lnK !== k) {
+      this._lnK = k;
+      this._seq = 0;
+    }
+    this._seq += 1;
+    this._novoVerso(vez.pid, this._seq, limpo);
+    this.motor.linhas(vez.pid, k, [[this._seq, limpo]]);
+    return true;
+  }
+
+  rascunhar() {}
+
+  passarVez() {
+    const vez = this.vez();
+    if (this.minhaVez() && vez) this.motor.passar(vez.pid, chaveVez(this.bat));
+  }
+
+  mandarRecado() {
+    return false;
+  }
+
+  souJurado() {
+    return true;
+  }
+
+  meuVoto() {
+    return this.bat && this.bat.vt ? this.bat.vt.juri || null : null;
+  }
+
+  votar(time) {
+    const b = this.bat;
+    if (!b || b.et !== 'voto') return false;
+    return this.motor.voto('juri', chaveRound(b), time);
+  }
+
+  configurar(patch) {
+    return this.motor.configurar(patch);
+  }
+
+  escolherBeat(id) {
+    return this.motor.configurar({ beat: id });
+  }
+
+  moverJogador(pid, time) {
+    return this.motor.desejoTime(pid, time);
+  }
+
+  embaralharTimes() {
+    return this.motor.embaralharTimes();
+  }
+
+  iniciarBatalha() {
+    return this.motor.iniciarBatalha();
+  }
+
+  pular() {
+    return this.motor.pular();
+  }
+
+  encerrarBatalha() {
+    return this.motor.encerrarBatalha();
+  }
+
+  criarCamp(dados) {
+    return this.motor.criarCamp(dados);
+  }
+
+  proximaLuta() {
+    return this.motor.proximaLuta();
+  }
+
+  encerrarCamp() {
+    return this.motor.encerrarCamp();
+  }
+}
+
+export { timeDe, podeRimar, podeJulgar, chaveVez, chaveRound };

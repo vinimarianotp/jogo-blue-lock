@@ -1,0 +1,71 @@
+// Coisas comuns dos roteiros de teste no navegador.
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+const require = createRequire('/opt/node-tools/node_modules/');
+export const { chromium } = require('playwright');
+// ALVO=web testa o site montado (docs/) com a ponte de verdade: broker MQTT local, microfone falso do
+// Chromium, reconhecimento de voz e Gemini simulados. Sem ALVO, testa a página com a sala simulada.
+export const WEB = process.env.ALVO === 'web';
+export const BASE = WEB ? 'http://localhost:4174/' : 'http://localhost:4173/';
+export const lancar = () => chromium.launch({ args: WEB ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] : [] });
+// Enquanto site/js/rima.js não existe, um dublê simples (rima pelas 3 últimas letras).
+const dubleRima = `export const limpar=(p)=>String(p||'').toLowerCase().replace(/[^\\p{L}]/gu,'');export const ultimaPalavra=(l)=>limpar(String(l||'').trim().split(/\\s+/).pop());export const silabas=(p)=>p.match(/[^aeiouáéíóúâêôãõ]*[aeiouáéíóúâêôãõ]+/g)||[p];export const chaveRima=(p)=>({perfeita:limpar(p).slice(-3),toante:limpar(p).slice(-2)});export const nivelRima=(a,b)=>{a=limpar(a);b=limpar(b);if(!a||!b||a===b)return 0;return a.slice(-3)===b.slice(-3)?2:a.slice(-2)===b.slice(-2)?1:0};export function analisarVersos(ls){const rimas=[];let pontos=0;ls.forEach((l,i)=>{for(let j=i-1;j>=Math.max(0,i-3);j--){const n=nivelRima(ultimaPalavra(l),ultimaPalavra(ls[j]));if(n){rimas.push({linha:i,com:j,nivel:n,palavra:ultimaPalavra(l),par:ultimaPalavra(ls[j])});pontos+=n;break}}});return{rimas,pontos,combo:rimas.length?rimas.length+1:0}}export async function carregarDicionario(){return{tamanho:5,tem:()=>true,buscar:(p)=>({palavra:p,perfeitas:['emoção','canção','mão'],toantes:['amor']}),aleatoria:()=>'coração',sugestoes:()=>['coração']}}`;
+export const erros = [];
+async function prepararWeb(p) {
+  await p.addInitScript(() => {
+    window.BDR_CONFIG = { brokers: ['ws://localhost:1895/mqtt'] };
+    try { localStorage.setItem('bdr:gemini', JSON.stringify('chave-de-teste')); } catch {}
+    // reconhecimento de voz de mentira: o teste "fala" chamando window.__ditar('frase')
+    class FalsoRec {
+      constructor() { FalsoRec.atual = this; }
+      start() { this.vivo = true; FalsoRec.res = []; setTimeout(() => { this.onstart && this.onstart({}); this.onaudiostart && this.onaudiostart({}); }, 10); }
+      stop() { this.vivo = false; setTimeout(() => this.onend && this.onend({}), 10); }
+      abort() { this.stop(); }
+      addEventListener(tipo, cb) { this['on' + tipo] = cb; }
+      removeEventListener() {}
+    }
+    FalsoRec.res = [];
+    window.SpeechRecognition = window.webkitSpeechRecognition = FalsoRec;
+    window.__ditar = (texto) => {
+      const r = FalsoRec.atual;
+      if (!r || !r.vivo) return false;
+      const fazer = (t, fim) => { const a = [{ transcript: t, confidence: 0.9 }]; a.isFinal = fim; return a; };
+      const i = FalsoRec.res.length;
+      FalsoRec.res.push(fazer(texto.slice(0, 10), false));
+      r.onresult && r.onresult({ resultIndex: i, results: FalsoRec.res });
+      FalsoRec.res[i] = fazer(texto, true);
+      r.onresult && r.onresult({ resultIndex: i, results: FalsoRec.res });
+      return true;
+    };
+  });
+  await p.route('https://generativelanguage.googleapis.com/**', (r) => {
+    const corpo = r.request().postData() || '';
+    const texto = corpo.includes('Robô MC')
+      ? 'Cheguei no palco com o flow afiado\nTeu verso é fraco, tá enferrujado\nEu rimo no improviso, bem preparado\nSai da frente que hoje eu tô inspirado\n\nJURADO: 7 - boa cadência, falta punchline.'
+      : corpo.includes('vencedor')
+        ? '{"vencedor":"A","motivo":"Rimou mais encaixado e fechou com punchline."}'
+        : '{"flow":7,"rima":8,"punchline":6,"fatality":5,"comentario":"Chegou pesado, rimou encaixado."}';
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: texto }] }, finishReason: 'STOP' }] }) });
+  });
+  await p.route('https://www.youtube.com/**', (r) => r.abort());
+}
+
+export async function preparar(p, rotulo = '') {
+  if (WEB) await prepararWeb(p);
+  if (!existsSync(new URL('../site/js/rima.js', import.meta.url))) await p.route('**/js/rima.js', (r) => r.fulfill({ contentType: 'text/javascript', body: dubleRima }));
+  p.on('console', (m) => m.type() === 'error' && erros.push(rotulo + m.text()));
+  p.on('pageerror', (e) => erros.push(rotulo + 'PAGEERROR ' + e.message));
+  p.on('crash', () => erros.push(rotulo + 'A PÁGINA CAIU'));
+  return p;
+}
+export const relatorio = () => console.log(erros.length ? 'ERROS:\n' + [...new Set(erros)].join('\n') : 'sem erros no console');
+
+/** "Fala" versos na vez: liga o microfone (se preciso) e dita cada frase. */
+export async function falar(p, versos) {
+  await p.waitForSelector('.mic-botao, .passar-botao', { timeout: 8000 });
+  if (await p.locator('.mic-botao[aria-pressed=false]').count()) await p.locator('.mic-botao').click();
+  for (const v of versos) {
+    await p.evaluate((t) => window.__ditar(t), v);
+    await p.waitForTimeout(300);
+  }
+}

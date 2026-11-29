@@ -1,0 +1,285 @@
+// musica.js — o beat que toca: os do jogo (sintetizados) ou uma música que a
+// pessoa escolhe do próprio aparelho. A música escolhida toca só neste aparelho
+// (a página não consegue tocar link do YouTube/Spotify nem mandar áudio pros outros).
+import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js';
+import { BEATS_GRAVADOS } from './beats-gravados.js';
+
+let ctx = null;
+let faixa = null; // AudioBuffer da música escolhida
+let nome = '';
+let fonte = null;
+let ganho = null;
+
+export const nomeDaMusica = () => (faixa ? nome : '');
+
+export async function carregarMusica(arquivo) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) throw new Error('sem áudio');
+  ctx = ctx || new Ctx();
+  const dados = await arquivo.arrayBuffer();
+  faixa = await ctx.decodeAudioData(dados);
+  nome = String(arquivo.name || 'minha música').replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
+  return nome;
+}
+
+export function tirarMusica() {
+  cortarBeat({ fade: 0 });
+  faixa = null;
+  nome = '';
+}
+
+function pararFaixa() {
+  if (!fonte) return;
+  try {
+    fonte.stop();
+  } catch {
+    /* já parou */
+  }
+  fonte = null;
+}
+
+// ------------------------------------------------- beats gravados (instrumentais de verdade)
+// Cada estilo tem um instrumental em site/audio/beats/, cortado num laço de compassos inteiros.
+// Se o arquivo não carregar, o jogo cai no beat sintetizado.
+
+const buffers = new Map(); // id -> AudioBuffer | Promise
+let gravadoNoAr = '';
+let fonteGravada = null;
+let ganhoGravado = null;
+let pedido = 0;
+
+function contexto() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  ctx = ctx || new Ctx();
+  return ctx;
+}
+
+const volumeDoBeat = () => {
+  const v = volumes();
+  return Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6)));
+};
+
+/** Chame num toque da pessoa: libera o som dos beats gravados. */
+export function destravarMusica() {
+  const c = contexto();
+  if (c && c.state === 'suspended') c.resume().catch(() => {});
+}
+
+/** Baixa e decodifica o beat antes da hora, pra ele entrar sem atraso. */
+export function prepararBeat(id) {
+  if (!BEATS_GRAVADOS[id]) return null;
+  if (buffers.has(id)) return buffers.get(id);
+  const c = contexto();
+  if (!c) return null;
+  const p = fetch(new URL('../audio/beats/' + id + '.mp3', import.meta.url))
+    .then((r) => {
+      if (!r.ok) throw new Error('beat');
+      return r.arrayBuffer();
+    })
+    .then((dados) => c.decodeAudioData(dados))
+    .then((buf) => {
+      buffers.set(id, buf);
+      return buf;
+    })
+    .catch(() => {
+      buffers.delete(id);
+      return null;
+    });
+  buffers.set(id, p);
+  return p;
+}
+
+/** Beats que só existem gravados (não têm versão sintetizada). */
+const SO_GRAVADOS = [{ id: 'detroit', nome: 'Detroit', estilo: 'detroit' }];
+
+/** A lista que as telas mostram: os estilos do jogo, com o BPM medido no instrumental. */
+export const LISTA_DE_BEATS = [...BEATS, ...SO_GRAVADOS]
+  .filter((b) => BEATS.some((x) => x.id === b.id) || BEATS_GRAVADOS[b.id])
+  .map((b) => ({ ...b, bpm: Math.round(BEATS_GRAVADOS[b.id] ? BEATS_GRAVADOS[b.id].bpm : b.bpm) }));
+
+/** BPM de verdade do beat (medido no instrumental gravado), pro medidor de encaixe. */
+export const bpmDoBeat = (id) => (BEATS_GRAVADOS[id] ? BEATS_GRAVADOS[id].bpm : (BEATS.find((b) => b.id === id) || {}).bpm || 0);
+
+function pararGravado(fade = 250) {
+  pedido += 1;
+  gravadoNoAr = '';
+  const f = fonteGravada;
+  const g = ganhoGravado;
+  fonteGravada = null;
+  ganhoGravado = null;
+  if (!f || !ctx) return;
+  try {
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0, t + Math.max(0.02, fade / 1000));
+    f.stop(t + Math.max(0.03, fade / 1000) + 0.02);
+  } catch {
+    /* já parou */
+  }
+}
+
+function tocarGravado(id) {
+  if (gravadoNoAr === id) return;
+  pararGravado(0);
+  pararBeat({ fade: 0 });
+  gravadoNoAr = id;
+  const meu = pedido;
+  Promise.resolve(prepararBeat(id)).then((buf) => {
+    if (pedido !== meu || gravadoNoAr !== id) return; // já mandaram parar ou trocar
+    if (!buf || !ctx) {
+      gravadoNoAr = '';
+      tocarBeat(BEATS.some((b) => b.id === id) ? id : 'trap'); // sem o arquivo: beat sintetizado
+      return;
+    }
+    destravarMusica();
+    ganhoGravado = ctx.createGain();
+    ganhoGravado.gain.value = volumeDoBeat();
+    fonteGravada = ctx.createBufferSource();
+    fonteGravada.buffer = buf;
+    fonteGravada.loop = true;
+    fonteGravada.loopStart = 0;
+    fonteGravada.loopEnd = Math.min(buf.duration, BEATS_GRAVADOS[id].laco);
+    fonteGravada.connect(ganhoGravado).connect(ctx.destination);
+    fonteGravada.start();
+  });
+}
+
+/** Quando a pessoa mexe no volume, o beat que está tocando acompanha. */
+export function acertarVolume() {
+  if (ganhoGravado) ganhoGravado.gain.value = volumeDoBeat();
+  if (ganho) ganho.gain.value = volumeDoBeat();
+}
+
+// ------------------------------------------------------------ beat do YouTube (só no site)
+// O id do beat vira "yt:<id do vídeo>". Cada pessoa toca o vídeo no próprio aparelho.
+
+let yt = null; // player
+let ytPronto = null; // promessa da API
+let ytVideo = '';
+let ytTocando = false;
+
+export const podeYouTube = () => !!(window.claude && window.claude.web);
+export const ehLink = (id) => String(id || '').startsWith('yt:');
+export const linkDoBeat = (id) => 'https://www.youtube.com/watch?v=' + String(id).slice(3);
+
+/** Tira o id do vídeo de um link do YouTube (ou devolve '' se não for um). */
+export function idDoYouTube(link) {
+  const m = String(link || '').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : /^[A-Za-z0-9_-]{11}$/.test(String(link || '').trim()) ? String(link).trim() : '';
+}
+
+function carregarYouTube() {
+  if (ytPronto) return ytPronto;
+  ytPronto = new Promise((ok, falha) => {
+    const antes = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (antes) antes();
+      ok(window.YT);
+    };
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => falha(new Error('youtube'));
+    document.head.appendChild(s);
+    setTimeout(() => falha(new Error('youtube demorou')), 12000);
+  }).catch((e) => {
+    ytPronto = null;
+    throw e;
+  });
+  return ytPronto;
+}
+
+async function tocarYouTube(video) {
+  let caixa = document.getElementById('beat-youtube');
+  if (!caixa) {
+    caixa = document.createElement('div');
+    caixa.id = 'beat-youtube';
+    caixa.className = 'beat-youtube';
+    caixa.innerHTML = '<span>Beat do YouTube · se não tocar, aperte o play</span><div id="beat-youtube-player"></div>';
+    document.body.appendChild(caixa);
+  }
+  caixa.hidden = false;
+  ytTocando = true;
+  const v = volumes();
+  const volume = Math.round(Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6))) * 100);
+  try {
+    const YT = await carregarYouTube();
+    if (!ytTocando) return;
+    if (!yt) {
+      yt = await new Promise((ok) => {
+        const p = new YT.Player('beat-youtube-player', { width: 200, height: 113, videoId: video, playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: video }, events: { onReady: () => ok(p) } });
+      });
+      ytVideo = video;
+    } else if (ytVideo !== video) {
+      ytVideo = video;
+      yt.loadVideoById(video);
+    }
+    yt.setVolume(volume);
+    yt.seekTo(0, true);
+    yt.playVideo();
+  } catch {
+    /* sem YouTube: fica sem beat */
+  }
+}
+
+function pararYouTube() {
+  ytTocando = false;
+  const caixa = document.getElementById('beat-youtube');
+  if (caixa) caixa.hidden = true;
+  try {
+    if (yt) yt.pauseVideo();
+  } catch {
+    /* player ainda carregando */
+  }
+}
+
+/** Solta o beat: a música do aparelho, se tiver uma escolhida; senão o beat do jogo. */
+export function soltarBeat(id) {
+  if (!faixa && String(id).startsWith('yt:')) {
+    // No site o vídeo toca dentro do jogo. Dentro do Claude a página não pode tocar vídeo de fora:
+    // ali o jogo usa o beat padrão.
+    if (!podeYouTube()) {
+      tocarGravado('boombap');
+      return true;
+    }
+    pararGravado(0);
+    pararBeat({ fade: 0 });
+    tocarYouTube(String(id).slice(3));
+    return true;
+  }
+  if (!faixa && BEATS_GRAVADOS[id]) {
+    tocarGravado(id);
+    return true;
+  }
+  if (!faixa) return tocarBeat(id);
+  pararGravado(0);
+  destravarAudio();
+  pararBeat({ fade: 0 });
+  if (fonte) return true;
+  try {
+    ctx.resume();
+    const v = volumes();
+    ganho = ctx.createGain();
+    ganho.gain.value = Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6)));
+    fonte = ctx.createBufferSource();
+    fonte.buffer = faixa;
+    fonte.loop = true;
+    fonte.connect(ganho).connect(ctx.destination);
+    fonte.start();
+  } catch {
+    fonte = null;
+    return tocarBeat(id);
+  }
+  return true;
+}
+
+export function cortarBeat(opcoes) {
+  pararFaixa();
+  pararGravado(opcoes && opcoes.fade != null ? opcoes.fade : 400);
+  if (ytTocando) pararYouTube();
+  return pararBeat(opcoes);
+}
+
+/** id do beat no ar (pra música do aparelho devolve o id pedido, pra ninguém tentar tocar de novo). */
+export const beatNoAr = (id) => (fonte || ytTocando ? id : gravadoNoAr || beatTocando());

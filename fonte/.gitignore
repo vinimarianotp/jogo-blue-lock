@@ -1,0 +1,8 @@
+node_modules/
+tools/fotos/
+tools/.wl/
+tools/sfx-raw/
+tools/avatar-preview/
+tools/avatar-pixel/*.png
+tools/acentos.gen.txt
+*.log

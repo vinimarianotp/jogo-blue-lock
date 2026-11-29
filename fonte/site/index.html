@@ -1,0 +1,30 @@
+<title>Batalha de Rima</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Batalha de rima online: 1 contra 1, duplas e trios, com jurados, plateia que vibra sozinha na rima boa, campeonato, treino e dicionário de rimas.">
+<link rel="stylesheet" href="css/fontes.css">
+<link rel="stylesheet" href="css/app.css">
+<div id="app">
+  <div class="app">
+    <header class="topo"><span class="marca">Batalha de Rima</span></header>
+    <main class="principal">
+      <div class="pagina">
+        <section class="cartaz">
+          <div class="texto">
+            <span class="selo">1 contra 1 · duplas · trios · campeonato</span>
+            <h1>Batalha <em>de</em> Rima</h1>
+            <p class="chamada">Abre a sala, chama a roda e solta o verso. Rimou bonito, a plateia vai abaixo.</p>
+            <p id="carregando" style="font-weight:700">Montando o palco…</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/app.js"></script>
+<script>
+  // se o jogo não subir em 12 s, avisa em vez de ficar "montando" pra sempre
+  setTimeout(function () {
+    var aviso = document.getElementById('carregando');
+    if (aviso && !window.__bdrNoAr) aviso.textContent = 'O jogo não carregou. Recarregue a página pra tentar de novo.';
+  }, 12000);
+</script>

@@ -1,0 +1,29 @@
+{
+  "name": "batalha-de-rima",
+  "version": "1.0.0",
+  "description": "Jogo de batalha de rima online com personagens em pixel",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "teste": "node --test test/motor.test.mjs test/rima.test.mjs",
+    "site": "node tools/montar-site.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/anton": "^5.3.0",
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/permanent-marker": "^5.3.0",
+    "dictionary-pt-br": "^2.0.1",
+    "htm": "^3.1.1"
+  },
+  "private": true,
+  "devDependencies": {
+    "aedes": "^1.2.0",
+    "mqtt-packet": "^9.0.2",
+    "ws": "^8.23.1"
+  }
+}

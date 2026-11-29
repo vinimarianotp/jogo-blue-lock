@@ -1,0 +1,28 @@
+import { chromium, BASE, preparar } from './comum.mjs';
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+const t0 = Date.now();
+const abrir = async (rotulo) => {
+  const p = await preparar(await ctx.newPage(), `[${rotulo}] `);
+  p.on('console', (m) => m.text().startsWith('DBG') && console.log(((Date.now() - t0) / 1000).toFixed(1), rotulo, m.text()));
+  await p.addInitScript(() => { window.__dbg = true; });
+  return p;
+};
+const entrar = async (p, nome, papel) => { await p.fill('#entrada-nome', nome); await p.locator('.papel-op', { hasText: papel }).first().click(); await p.locator('form button[type=submit]').click(); };
+const A = await abrir('A'); await A.goto(BASE); await A.getByRole('button', { name: 'Criar sala' }).click(); await entrar(A, 'Kaique', 'Os dois');
+await A.waitForSelector('.codigo'); const codigo = (await A.locator('.codigo').innerText()).toLowerCase();
+await A.waitForSelector('text=Começar batalha');
+const B = await abrir('B'); await B.goto(BASE + '#sala-' + codigo); await entrar(B, 'Bia', 'Batalhador');
+const C = await abrir('C'); await C.goto(BASE + '#sala-' + codigo); await entrar(C, 'Juiz', 'Jurado');
+await B.waitForSelector('text=Esperando Kaique'); await C.waitForSelector('text=Esperando Kaique');
+await A.getByText('+ Entrar no time A').click(); await B.getByText('+ Entrar no time B').click();
+await A.waitForFunction(() => document.querySelectorAll('.vaga.cheia').length === 2);
+await A.getByRole('button', { name: /Começar batalha/ }).click();
+const vez = async () => { let at = null; for (let t = 0; t < 80 && !at; t++) { for (const p of [A, B]) if (await p.locator('#campo-verso').count()) at = p; if (!at) await A.waitForTimeout(250); } return at; };
+let at = await vez(); await at.fill('#campo-verso', 'um verso de coração'); await at.keyboard.press('Enter'); await at.waitForTimeout(400); await at.getByRole('button', { name: 'Terminei meu verso' }).click();
+at = await vez(); await at.fill('#campo-verso', 'outro verso de emoção'); await at.keyboard.press('Enter'); await at.waitForTimeout(400); await at.getByRole('button', { name: 'Terminei meu verso' }).click();
+await C.waitForSelector('.voto-cartas'); await C.locator('.voto-cartas .btn').first().click();
+at = await vez(); console.log('round 2: ativo =', at === A ? 'A' : 'B');
+await at.fill('#campo-verso', 'segundo round'); await at.keyboard.press('Enter');
+await at.waitForTimeout(2500);
+await b.close();
