@@ -1090,6 +1090,133 @@ h3 {
     linear-gradient(180deg, #17121f 0%, #0c0a10 100%);
 }
 
+/* Cada parte do palco na sua faixa, pra o cenário poder ficar por trás do placar e do ringue. */
+.arena > .placar { grid-row: 1; grid-column: 1; }
+.arena > .ringue { grid-row: 2; grid-column: 1; }
+.arena > .letreiro { grid-row: 3; grid-column: 1; }
+.arena > .plateia { grid-row: 4; grid-column: 1; }
+.arena > .acoes { grid-row: 5; grid-column: 1; }
+
+/* O lugar da batalha: mapa em pixel art e o público lá atrás. */
+.cenario {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  position: relative;
+  z-index: 0;
+  min-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cenario-fundo,
+.cenario-fundo svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* escurece em cima (placar) e embaixo (onde os MCs pisam), e pinta de leve o lado de cada time */
+.cenario::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(12, 10, 16, 0.55) 0, rgba(12, 10, 16, 0.08) 24%, rgba(12, 10, 16, 0) 60%, rgba(12, 10, 16, 0.35) 90%, #0c0a10 100%),
+    radial-gradient(55% 80% at 0% 10%, rgba(37, 208, 245, 0.2), transparent 65%),
+    radial-gradient(55% 80% at 100% 10%, rgba(255, 61, 127, 0.2), transparent 65%);
+}
+
+.publico {
+  position: absolute;
+  inset: 0;
+}
+
+.publico .fila {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.publico .fila.tras {
+  bottom: 13%;
+  height: 31%;
+}
+
+.publico .fila.frente {
+  bottom: 3%;
+  height: 37%;
+}
+
+.publico .torcedor {
+  position: relative;
+  flex: none;
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  margin-inline: -1.6vh;
+  animation: pulinho 0.72s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* a luz é da fileira inteira (um filtro só por fileira pesa bem menos no celular do que um por pessoa) */
+.publico .fila {
+  filter: brightness(0.66) saturate(0.9);
+  transition: filter 0.2s;
+}
+
+.publico .fila.tras {
+  filter: brightness(0.46) saturate(0.75);
+}
+
+.publico .torcedor span,
+.publico .torcedor svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.publico .torcedor .pulando {
+  display: none;
+}
+
+/* saiu rima boa: a galera levanta o braço, pula e acende */
+.publico.agito .torcedor {
+  animation: pulao 0.26s ease-in-out infinite alternate;
+}
+
+.publico.agito .fila {
+  filter: brightness(0.98) saturate(1.05);
+}
+
+.publico.agito .fila.tras {
+  filter: brightness(0.74) saturate(0.95);
+}
+
+.publico.agito .torcedor .parado {
+  display: none;
+}
+
+.publico.agito .torcedor .pulando {
+  display: block;
+}
+
+.local-da-batalha {
+  color: var(--amarelo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publico .torcedor,
+  .publico.agito .torcedor {
+    animation: none;
+  }
+}
+
 .tremer {
   animation: tremer 0.35s linear;
 }

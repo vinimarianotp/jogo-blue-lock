@@ -1,10 +1,10 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, usePerfil, avisar, irPara } from './ui/base.js';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js';
 import { perfil, nivelDe, PAPEIS } from './perfil.js';
 import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js';
 import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js';
 import { SalaRobo } from './sala-robo.js';
-import { guarda } from './plataforma.js';
+import { guarda, ehCelular } from './plataforma.js';
 import { SkinTela } from './ui/skin.js';
 import { PontosTela } from './ui/pontos.js';
 import { DicionarioTela } from './ui/dicionario.js';
@@ -188,6 +188,11 @@ function Gaveta({ rota, sala, aoFechar }) {
         <label for="vol-beat">Beat ${Math.round(p.vol.beat * 100)}%</label><input id="vol-beat" type="range" min="0" max="2" step="0.05" value=${p.vol.beat} onInput=${vol('beat')} />
         <label for="vol-efeitos">Plateia</label><input id="vol-efeitos" type="range" min="0" max="1" step="0.05" value=${p.vol.efeitos} onInput=${vol('efeitos')} />
       </div>
+      ${window.claude && window.claude.web && ehCelular() && html`<div class="campo" style="padding:4px 12px 0">
+        <span>Microfone no celular</span>
+        <${Segmento} rotulo="Microfone no celular" valor=${p.micCel === 'voz' ? 'voz' : 'legenda'} aoEscolher=${(v) => perfil.mudar({ micCel: v })} opcoes=${[{ v: 'legenda', t: 'Contar rimas' }, { v: 'voz', t: 'Voz ao vivo' }]} />
+        <small class="muted" style="font-size:12px">${p.micCel === 'voz' ? 'A sala ouve a sua voz, mas o jogo não escreve os versos nem dá nota.' : 'O jogo escreve seus versos, conta as rimas e dá nota. A sala acompanha pela legenda (no celular não dá pros dois juntos).'}</small>
+      </div>`}
       ${window.claude && window.claude.web && html`<${ChaveDaIA} />`}
       <div class="rodape">
         ${item('rimas', 'livro', 'Dicionário de rimas', 'discreto')}

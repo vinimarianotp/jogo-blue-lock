@@ -1013,7 +1013,7 @@
   };
 
   function criarDitado() {
-    const ouv = { parcial: new Set(), final: new Set(), estado: new Set() };
+    const ouv = { parcial: new Set(), final: new Set(), estado: new Set(), problema: new Set() };
     // No Chrome do Android o resultado "final" de mentira vem com confiança 0, e o de verdade repete a sessão inteira.
     const android = /android/i.test((W.navigator && W.navigator.userAgent) || '');
     let estado = 'idle';
@@ -1025,6 +1025,7 @@
     let parcial = '';
     let colou = false; // já saiu algum trecho final nesta página: o próximo leva espaço na frente
     let curtas = 0; // sessões seguidas que morreram na largada
+    let falhas = 0; // erros seguidos do reconhecedor (rede, microfone ocupado): tenta de novo antes de desistir
     let religa = null;
     let guarda = null;
 
@@ -1085,6 +1086,10 @@
         }
         finais.push(t);
       }
+      if (finais.length || interino) {
+        falhas = 0; // ouviu alguma coisa: o reconhecedor está vivo
+        curtas = 0;
+      }
       for (const t of finais) mandarFinal(t);
       mandarParcial(interino.replace(/\s+/g, ' ').trim());
     }
@@ -1096,11 +1101,30 @@
         mandarParcial('');
         mandarFinal(t);
       }
-      if (s.erro) return encerrar(s.erro);
+      // sem permissão ou sem suporte não adianta insistir
+      if (s.erro === 'not_granted' || s.erro === 'unavailable') return encerrar(s.erro);
       if (!quer) return encerrar('stopped');
       if (W.document && W.document.hidden) return encerrar('hidden');
+      if (s.erro) {
+        // Erro passageiro (rede, microfone ocupado por outra captura): avisa a página, que pode soltar o
+        // microfone dela, e tenta de novo. Só desiste depois de 4 seguidos, dizendo o motivo.
+        falhas += 1;
+        soltar(ouv.problema, { code: s.erro, attempt: falhas });
+        if (falhas >= 4) return encerrar(s.erro);
+        religa = setTimeout(() => {
+          religa = null;
+          if (!quer) return;
+          try {
+            abrirSessao();
+          } catch {
+            encerrar(s.erro);
+          }
+        }, 350 * falhas);
+        return undefined;
+      }
       // O navegador encerrou sozinho (silêncio): religa sem a página perceber.
       curtas = s.comecou && agora() - s.comecou >= 1000 ? 0 : curtas + 1;
+      if (curtas === 2) soltar(ouv.problema, { code: 'short_sessions', attempt: curtas });
       if (curtas >= 5) return encerrar('upstream_error');
       const religar = () => {
         religa = null;
@@ -1144,7 +1168,7 @@
       r.onerror = (ev) => {
         const c = ev && ev.error;
         if (sessao !== s || c === 'no-speech' || c === 'aborted') return; // silêncio não é erro
-        s.erro = ERROS_DITADO[c] || 'upstream_error';
+        s.erro = ERROS_DITADO[c] || (c === 'audio-capture' ? 'audio_capture' : c === 'network' ? 'network' : 'upstream_error');
         setTimeout(acabar, 1500); // o onend devia vir logo; se não vier, encerro eu
       };
       r.onend = acabar;
@@ -1173,6 +1197,7 @@
       lingua = l;
       quer = true;
       curtas = 0;
+      falhas = 0;
       const i = {};
       i.promessa = new Promise((ok, erro) => {
         i.ok = ok;
@@ -1251,6 +1276,8 @@
       active: () => estado !== 'idle',
       onPartial: (cb) => ouvir(ouv.parcial, cb),
       onFinal: (cb) => ouvir(ouv.final, cb),
+      // (só nesta ponte) o reconhecedor tropeçou e vai tentar de novo: { code: 'audio_capture' | 'network' | 'short_sessions' | ... }
+      onTrouble: (cb) => ouvir(ouv.problema, cb),
       onState(cb) {
         const largar = ouvir(ouv.estado, cb);
         if (typeof cb === 'function' && estado !== 'idle') {

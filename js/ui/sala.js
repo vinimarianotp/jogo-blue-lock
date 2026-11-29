@@ -8,9 +8,11 @@ import { LIMITE_DA_SALA } from '../sala.js';
 import { podeJulgar } from '../motor.js';
 import { copiar, usar } from '../plataforma.js';
 import { randomAvatar, encodeAvatar } from '../avatar.js';
-import { Confete, Plateia, marcarRima } from './efeitos.js';
+import { Confete, Plateia, Cenario, marcarRima } from './efeitos.js';
+import { mapaDaBatalha } from '../mapas.js';
 import { useVoz, BotaoDeVoz } from './voz.js';
 import { LINK_DA_PAGINA } from '../config.js';
+import { modoDoMic, marcarBriga, ehCelular } from '../mic.js';
 
 const nomeTime = (sala, bat, t) => {
   if (t === 'A' && bat.nA) return bat.nA;
@@ -524,7 +526,7 @@ function Canto({ sala, bat, time, vez, etapa }) {
   </div>`;
 }
 
-function Letreiro({ sala, bat, cfg, vez, resto, suspense }) {
+function Letreiro({ sala, bat, cfg, vez, resto, suspense, local }) {
   const et = bat.et;
   const nomeA = nomeTime(sala, bat, 'A');
   const nomeB = nomeTime(sala, bat, 'B');
@@ -542,7 +544,8 @@ function Letreiro({ sala, bat, cfg, vez, resto, suspense }) {
     const o = ordemDoRound(bat, cfg)[0];
     const desempate = cfg.md === 3 && bat.rd === 3;
     corpo = html`<span class="grandao">${desempate ? 'Round final' : `Round ${bat.rd}`}</span>
-      <p>${sala.jogador(o[1]).nome} começa${desempate && bat.A.length === 1 ? ' · bate-volta' : ''}</p>`;
+      <p>${sala.jogador(o[1]).nome} começa${desempate && bat.A.length === 1 ? ' · bate-volta' : ''}</p>
+      ${local && html`<span class="rotulo local-da-batalha">Hoje a batalha é ${local}</span>`}`;
   } else if (et === 'pausa') {
     corpo = html`<span class="rotulo">Agora é a vez de</span><span class=${'grandao ' + vez.time.toLowerCase()}>${sala.jogador(vez.pid).nome}</span>
       ${bat.ps && html`<p>${sala.jogador(bat.ps[0]).nome} passou a vez: perdeu ponto e deixou ${bat.ps[1]} s pro adversário.</p>`}
@@ -610,8 +613,10 @@ export const SUSPENSE_MS = 2150;
  */
 function VozDaVez({ sala, voz, espera }) {
   const noSite = !!(window.claude && window.claude.web);
-  const mic = noSite ? { abrir: () => sala.abrirMic(), aberto: sala.micAberto() } : null;
-  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} espera=${espera} aoPassar=${() => (sala.contraRobo ? sala.terminarVez() : sala.passarVez())} rotulosDePassar=${sala.contraRobo ? ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
+  // no celular a legenda e a voz ao vivo brigam pelo microfone: vale uma só (mic.js)
+  const modo = modoDoMic(voz.pronto !== false);
+  const mic = modo === 'tudo' || modo === 'voz' ? { abrir: () => sala.abrirMic(), aberto: sala.micAberto() } : null;
+  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} soVoz=${modo === 'voz'} espera=${espera} aoPassar=${() => (sala.contraRobo ? sala.terminarVez() : sala.passarVez())} rotulosDePassar=${sala.contraRobo ? ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
 }
 
 /**
@@ -622,13 +627,41 @@ function VozDaVez({ sala, voz, espera }) {
 function useMicDaBatalha(sala) {
   const b = sala.bat;
   const rimo = sala.local || !!(b && (b.A.includes(sala.pid) || b.B.includes(sala.pid))); // jurado e plateia não abrem microfone
-  const voz = useVoz({ aoVerso: (t) => sala.mandarLinha(t), aoParcial: (t) => sala.rascunhar(t), ligado: rimo });
+  const voz = useVoz({
+    aoVerso: (t) => sala.mandarLinha(t),
+    aoParcial: (t) => sala.rascunhar(t),
+    ligado: rimo,
+    // a legenda tropeçou com o microfone da página aberto: solta ele e fica só com a legenda
+    aoProblema: (codigo) => {
+      if ((codigo !== 'audio_capture' && codigo !== 'short_sessions') || !sala.micAberto()) return;
+      sala.soltarMic();
+      marcarBriga();
+      avisar('Neste aparelho a legenda e a voz ao vivo brigam pelo microfone. Fiquei com a legenda: o jogo conta suas rimas.', 7000);
+    },
+  });
   const minha = sala.minhaVez();
   const proximo = sala.souOProximo();
   const fechando = !minha && !proximo && sala.fechandoMinha(1500);
   const quer = minha || proximo || fechando;
+  // No celular o reconhecimento de voz desiste sozinho depois de uns segundos de silêncio: reabrir cedo demais
+  // faz ele cair bem na hora da vez. Então lá ele reabre em cima da hora (o palco redesenha 5x por segundo).
+  const cedo = ehCelular() && proximo && !minha && sala.restante() > 1600;
   // a pessoa já abriu o microfone nesta sala: fica guardado na sala, pra valer também na revanche e na próxima batalha
-  if (voz.noAr) sala._micJaAbriu = true;
+  if (voz.noAr || sala.micAberto()) sala._micJaAbriu = true;
+  // Legenda aberta mas SURDA: o microfone da página está ouvindo você falar e, em 7 s de vez, não chegou texto
+  // nenhum. É a mesma briga pelo microfone, só que sem erro: solta o microfone da página e fica a legenda.
+  const noArDesde = useRef(0);
+  if (!voz.noAr || !minha) noArDesde.current = 0;
+  else if (!noArDesde.current) noArDesde.current = Date.now();
+  useEffect(() => {
+    if (!noArDesde.current || !sala.micAberto() || Date.now() - noArDesde.current < 7000) return;
+    if (voz.ultimoTexto() >= noArDesde.current) return;
+    const r = sala.medidor ? sala.medidor.resultado() : null;
+    if (!r || (r.ataques || 0) < 8) return; // ninguém falou ainda: não dá pra concluir nada
+    sala.soltarMic();
+    marcarBriga();
+    avisar('O jogo não estava ouvindo sua rima porque a voz ao vivo segurava o microfone. Soltei: agora ele ouve.', 7000);
+  });
   // abriu o microfone com a vez já rolando: um bip avisa a hora em que ele começou a ouvir de verdade
   useEffect(() => {
     if (voz.noAr && sala.minhaVez()) som('bip', { volume: 0.5 });
@@ -639,11 +672,12 @@ function useMicDaBatalha(sala) {
       return;
     }
     // depois do primeiro toque, o microfone tenta voltar sozinho quando chega a vez de novo
-    if ((minha || proximo) && sala._micJaAbriu && voz.pronto && voz.estado === 'idle') {
-      voz.abrir({ quieto: true });
-      if (window.claude && window.claude.web && !sala.micAberto()) sala.abrirMic();
+    const modo = modoDoMic(voz.pronto !== false);
+    if ((minha || proximo) && sala._micJaAbriu && !cedo) {
+      if (modo !== 'voz' && voz.pronto && voz.estado === 'idle') voz.abrir({ quieto: true });
+      if ((modo === 'tudo' || modo === 'voz') && !sala.micAberto()) sala.abrirMic();
     }
-  }, [quer, minha, proximo]);
+  }, [quer, minha, proximo, cedo]);
   return voz;
 }
 
@@ -670,8 +704,9 @@ function SeloDeVoz({ sala, pid }) {
   const j = sala.jogadores.find((x) => x.pid === pid);
   const est = sala.voz.estado();
   const liga = j && j.peer ? est.pares[j.peer] : null;
-  const texto = est.travado ? 'Toque na tela pra liberar o áudio do MC' : liga === 'conectado' ? 'Ao vivo: você está ouvindo o MC' : liga === 'falhou' ? 'Sem áudio com este MC (a rede barrou). Acompanhe pela legenda.' : 'Ligando o áudio…';
-  return html`<p class=${'selo-voz' + (liga === 'conectado' ? ' ok' : '')}><i></i>${texto}</p>`;
+  const semVoz = !!(j && j.pres && !j.pres.mv); // MC no celular (ou sem microfone aberto): a rima chega pela legenda
+  const texto = semVoz ? 'Este MC está sem voz ao vivo: acompanhe o verso pela legenda' : est.travado ? 'Toque na tela pra liberar o áudio do MC' : liga === 'conectado' ? 'Ao vivo: você está ouvindo o MC' : liga === 'falhou' ? 'Sem áudio com este MC (a rede barrou). Acompanhe pela legenda.' : 'Ligando o áudio…';
+  return html`<p class=${'selo-voz' + (liga === 'conectado' && !semVoz ? ' ok' : '')}><i></i>${texto}</p>`;
 }
 
 function Veredito({ sala, bat }) {
@@ -872,6 +907,10 @@ function Arena({ sala }) {
     }
   }, [seg, bat.et]);
 
+  // O lugar da batalha é sorteado (ninguém escolhe): sai do código da sala, então todo mundo vê o mesmo mapa,
+  // e a cada batalha o lugar muda.
+  const sementeDoMapa = sala.codigo || (sala._semente = sala._semente || Math.random().toString(36).slice(2));
+  const mapa = mapaDaBatalha(sementeDoMapa, Number(String(bat.id).replace(/\D/g, '')) || 0);
   // enquanto o batuque rola, o placar ainda não entrega quem levou
   const hUlt = bat.hist[bat.hist.length - 1];
   const ws = suspense && hUlt ? [bat.ws[0] - (hUlt[0] === 'A' ? 1 : 0), bat.ws[1] - (hUlt[0] === 'B' ? 1 : 0)] : bat.ws;
@@ -880,9 +919,10 @@ function Arena({ sala }) {
   const precisa = roundsParaVencer(cfg);
   const pinos = (n) => Array.from({ length: precisa }, (_, i) => html`<i key=${i} class=${i < n ? 'ganho' : ''}></i>`);
   const totalRi = bat.ri[0] + bat.ri[1];
-  const rotuloRelogio = { intro: `Round ${bat.rd}`, vez: `Round ${bat.rd}`, pausa: 'Troca', voto: 'Votação', resultado: 'Resultado', fim: 'Fim' }[bat.et];
+  const rotuloRelogio = { intro: `Round ${bat.rd} · ${mapa.nome}`, vez: `Round ${bat.rd} · ${mapa.nome}`, pausa: 'Troca', voto: 'Votação', resultado: 'Resultado', fim: 'Fim' }[bat.et];
   const mostraTempo = bat.et !== 'fim' && bat.et !== 'resultado';
   return html`<div class="arena" key=${bat.id}>
+    <${Cenario} mapa=${mapa.id} semente=${sementeDoMapa + bat.id} agito=${agito} />
     <div class="placar">
       <div class="lado a"><b>${nomeTime(sala, bat, 'A')}</b><div class="pinos">${pinos(ws[0])}</div></div>
       <div class=${'relogio' + (bat.et === 'vez' && seg <= 5 ? ' acabando' : '')}>
@@ -903,7 +943,7 @@ function Arena({ sala }) {
       </div>
       <${Canto} sala=${sala} bat=${bat} time="B" vez=${vez} etapa=${etVisto} />
     </div>
-    <${Letreiro} sala=${sala} bat=${bat} cfg=${cfg} vez=${vez} resto=${resto} suspense=${suspense} />
+    <${Letreiro} sala=${sala} bat=${bat} cfg=${cfg} vez=${vez} resto=${resto} suspense=${suspense} local=${mapa.onde} />
     <${Plateia} agito=${agito} />
     <${Acoes} sala=${sala} bat=${bat} vez=${vez} voz=${voz} />
     <div class="carimbos" aria-hidden="true">

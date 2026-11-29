@@ -109,6 +109,7 @@ function vozMuda() {
   return {
     ligarMic: async () => false,
     micLigado: () => false,
+    desligarMic() {},
     transmitir: () => false,
     definirPares: () => false,
     ouvirSo: () => false,
@@ -814,6 +815,14 @@ export function criarVozAoVivo({ canal, meuPeer, ice, aoMudar } = {}) {
   return {
     ligarMic,
     micLigado: () => !!faixaViva(),
+    /** Solta o microfone de vez (ex.: ele estava atrapalhando o reconhecimento de voz neste aparelho). */
+    desligarMic() {
+      if (!faixa && !fluxoRede) return;
+      largarMic();
+      mic = 'sem';
+      trocarFaixaNasLigacoes(null);
+      avisar();
+    },
     /** Abre ou fecha o que os outros ouvem do meu microfone (faixa.enabled). Devolve se está no ar agora. */
     transmitir(sim) {
       if (saiu) return false;

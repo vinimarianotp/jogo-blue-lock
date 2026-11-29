@@ -20,7 +20,7 @@ export const PAPEIS = [
 ];
 export const nomeDoPapel = (id) => (PAPEIS.find((p) => p.id === id) || PAPEIS[0]).nome;
 
-const PADRAO = { nome: '', avatar: '', papel: 'mc', xp: 0, batalhas: 0, vitorias: 0, rimas: 0, combo: 0, julgadas: 0, camps: 0, treinos: 0, historico: [], contadas: [], vol: { geral: 0.9, beat: 1, efeitos: 0.8 }, volV: 2 };
+const PADRAO = { nome: '', avatar: '', papel: 'mc', xp: 0, batalhas: 0, vitorias: 0, rimas: 0, combo: 0, julgadas: 0, camps: 0, treinos: 0, historico: [], contadas: [], vol: { geral: 0.9, beat: 1, efeitos: 0.8 }, volV: 2, micCel: 'legenda' };
 
 const guardado = guarda.ler('perfil', {});
 let dados = { ...PADRAO, ...guardado };

@@ -187,6 +187,7 @@ class Base {
     if (!this.voz) return false;
     const ok = await this.voz.ligarMic();
     if (ok && !this.medidor) this.medidor = criarMedidorDeRitmo({ fluxo: this.voz.fluxoDoMic() });
+    if (ok) this._micAoVivo(true);
     this._microfoneNoAr();
     this._avisar();
     return ok;
@@ -195,6 +196,21 @@ class Base {
   micAberto() {
     return !!(this.voz && this.voz.micLigado());
   }
+
+  /** Solta o microfone da página (ele estava brigando com a legenda neste aparelho). */
+  soltarMic() {
+    if (this.medidor) {
+      this.medidor.encerrar();
+      this.medidor = null;
+      this._medindo = '';
+    }
+    if (this.voz) this.voz.desligarMic();
+    this._micAoVivo(false);
+    this._avisar();
+  }
+
+  /** Conta pra sala se a minha voz vai ao vivo (pra quem assiste saber se é pra ouvir ou pra ler). */
+  _micAoVivo() {}
 
   /** Só quem está com a vez transmite; o medidor de ritmo acompanha a vez. */
   _microfoneNoAr() {
@@ -458,6 +474,10 @@ export class SalaOnline extends Base {
 
   _ritmoPronto(r) {
     this._set({ rt: [r.k, r.encaixe, r.pausas, Math.round(r.maiorPausa * 10), r.ataques] });
+  }
+
+  _micAoVivo(sim) {
+    if ((this._meu.mv || 0) !== (sim ? 1 : 0)) this._set({ mv: sim ? 1 : 0 });
   }
 
   /** Medida de ritmo que o MC publicou pra uma vez (ou null). */

@@ -84,13 +84,22 @@ export const rabo = (texto, n = 46) => {
  * - o microfone leva um instante pra abrir depois do toque: "abrindo" e "noAr" são coisas diferentes;
  * - o texto chega atrasado: ao parar, o que ainda estava saindo da boca é entregue como verso, não jogado fora.
  */
-export function useVoz({ aoVerso, aoParcial, ligado = true }) {
+/** O microfone fechou sem ninguém pedir: explica o porquê em vez de só sumir. */
+const PORQUE_FECHOU = {
+  not_granted: 'O microfone está bloqueado pra esta página. Libere nas permissões do navegador.',
+  audio_capture: 'O microfone está ocupado por outro app ou outra aba. Fecha o outro e toca de novo.',
+  network: 'A legenda de voz deste navegador não respondeu. Ela funciona no Google Chrome (no Opera GX, Brave e Firefox não).',
+  upstream_error: 'A legenda de voz deste navegador não funcionou. Abre o jogo no Google Chrome.',
+  unavailable: 'Este navegador não tem legenda de voz. Abre o jogo no Google Chrome.',
+};
+
+export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
   const [ditado, setDitado] = useState(undefined);
   const [estado, setEstado] = useState('idle');
   const [parcial, setParcial] = useState('');
   const cb = useRef({});
-  cb.current = { aoVerso, aoParcial };
-  const ref = useRef({ ditado: null, solto: '', limpar: [] });
+  cb.current = { aoVerso, aoParcial, aoProblema };
+  const ref = useRef({ ditado: null, solto: '', limpar: [], pediuParar: true, ouviu: false });
   useEffect(() => {
     if (!ligado) return undefined; // quem só assiste não pede microfone nenhum
     let vivo = true;
@@ -106,11 +115,17 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
       r.limpar = [
         d.onPartial((e) => {
           const t = e.text || '';
+          if (t) {
+            r.ouviu = true;
+            r.textoEm = Date.now();
+          }
           r.solto = t;
           setParcial(t);
           if (cb.current.aoParcial) cb.current.aoParcial(t);
         }),
         d.onFinal((e) => {
+          r.ouviu = true;
+          r.textoEm = Date.now();
           r.solto = '';
           setParcial('');
           entregar(e.text);
@@ -124,8 +139,19 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
             entregar(t);
           }
           setEstado(e.state);
+          // fechou sozinho (ninguém pediu): diz o motivo, e se a legenda deste navegador não funciona, desiste dela
+          if (e.state === 'idle' && !r.pediuParar && PORQUE_FECHOU[e.reason]) {
+            avisar(PORQUE_FECHOU[e.reason], 8000);
+            if (cb.current.aoProblema) cb.current.aoProblema(e.reason, true);
+            if (!r.ouviu && (e.reason === 'network' || e.reason === 'upstream_error' || e.reason === 'unavailable')) {
+              r.ditado = null;
+              setDitado(null); // daqui pra frente o jogo trata este navegador como sem legenda
+            }
+          }
         }),
       ];
+      // (só no site) o reconhecedor tropeçou e vai tentar de novo: quem estiver segurando o microfone solta
+      if (typeof d.onTrouble === 'function') r.limpar.push(d.onTrouble((e) => cb.current.aoProblema && cb.current.aoProblema(e.code, false)));
     });
     return () => {
       vivo = false;
@@ -142,7 +168,8 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
   }, [ligado]);
   const avisarErro = (e) => {
     const codigo = e && e.code;
-    if (codigo === 'not_granted') avisar('O microfone está bloqueado pra esta página. Libere nas permissões.');
+    ref.current.pediuParar = true; // já estou avisando aqui: o fechamento que vem junto não avisa de novo
+    if (PORQUE_FECHOU[codigo]) avisar(PORQUE_FECHOU[codigo], 8000);
     else if (codigo !== 'stopped' && codigo !== 'dismissed') avisar('O microfone não abriu. Toque de novo.');
   };
   /** Abre o microfone. Com { quieto: true } não reclama se não abrir (tentativa sem toque da pessoa). */
@@ -151,6 +178,7 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
     if (!d) return Promise.resolve(false);
     if (d.active() && estado !== 'finishing') return Promise.resolve(true);
     const quieto = !!(opcoes && opcoes.quieto);
+    ref.current.pediuParar = false;
     // precisa nascer do toque da pessoa, sem esperar nada antes
     return d.start({ language: 'pt-BR' }).then(
       () => true,
@@ -163,6 +191,7 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
   };
   const parar = () => {
     const d = ref.current.ditado;
+    ref.current.pediuParar = true;
     return d && d.active() ? d.stop().catch(() => {}) : Promise.resolve();
   };
   const ouvindo = estado === 'listening' || estado === 'starting';
@@ -170,7 +199,9 @@ export function useVoz({ aoVerso, aoParcial, ligado = true }) {
     if (ouvindo) parar();
     else abrir();
   };
-  return { pronto: ditado === undefined ? null : !!ditado, estado, ouvindo, abrindo: estado === 'starting', noAr: estado === 'listening', fechando: estado === 'finishing', parcial, alternar, abrir, parar };
+  /** Quando chegou o último texto do microfone (0 = nunca): serve pra notar uma legenda aberta mas surda. */
+  const ultimoTexto = () => ref.current.textoEm || 0;
+  return { ultimoTexto, pronto: ditado === undefined ? null : !!ditado, estado, ouvindo, abrindo: estado === 'starting', noAr: estado === 'listening', fechando: estado === 'finishing', parcial, alternar, abrir, parar };
 }
 
 /**
@@ -197,20 +228,20 @@ function PassarAVez({ aoPassar, rotulos }) {
  * O botão grandão de falar, com o que o jogo está ouvindo logo embaixo.
  * espera = texto de quem ainda vai rimar ("sua vez em 3 s"): o microfone abre antes pra não perder a primeira palavra.
  */
-export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera, rotulosDePassar }) {
+export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera, rotulosDePassar, soVoz }) {
   // mic = { abrir(), aberto } quando o aparelho tem microfone de verdade (site): a voz vai ao vivo pra sala
   const tocar = () => {
     voz.alternar(); // o ditado tem que nascer direto do toque
     if (mic) mic.abrir();
   };
-  if (voz.pronto === null) return html`<p class="dica-acao">Carregando o microfone…</p>`;
-  if (voz.pronto === false && mic) {
+  if (voz.pronto === null && !soVoz) return html`<p class="dica-acao">Carregando o microfone…</p>`;
+  if ((voz.pronto === false || soVoz) && mic) {
     // sem legenda automática neste navegador, mas a voz vai ao vivo
     return html`<div class="voz">
       ${mic.aberto
         ? html`<p class="no-ar-linha grande"><i></i> ${espera ? 'Microfone aberto · ' + espera : 'No ar: a sala está te ouvindo'}</p>${aoPassar && !espera && html`<${PassarAVez} aoPassar=${aoPassar} rotulos=${rotulosDePassar} />`}`
         : html`<button type="button" class="btn mic-botao" onClick=${() => mic.abrir()}><${Icone} n="mic" /> ${espera ? 'Abrir o microfone' : 'Toque e rime'}</button>`}
-      <p class="ouvindo">Este navegador não faz legenda: a galera te ouve, mas o jogo não conta as rimas. No Chrome conta.</p>
+      <p class="ouvindo quebra">${soVoz && voz.pronto !== false ? 'Modo voz ao vivo: a galera te ouve, mas o jogo não conta as rimas. Pra contar, troca no menu (Microfone no celular).' : 'Este navegador não faz legenda: a galera te ouve, mas o jogo não conta as rimas. No Google Chrome conta.'}</p>
     </div>`;
   }
   if (voz.pronto === false) {

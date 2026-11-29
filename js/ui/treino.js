@@ -12,6 +12,7 @@ import { MinhaMusica, VolumeDoBeat } from './sala.js';
 import { criarMedidorDeRitmo } from '../ritmo.js';
 import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js';
 import { NIVEIS_DO_ROBO } from '../robo.js';
+import { modoDoMic, marcarBriga } from '../mic.js';
 import { aoBater } from '../audio.js';
 
 const TEMAS = ['seu bairro', 'futebol de várzea', 'busão lotado', 'segunda-feira', 'celular sem bateria', 'churrasco de domingo', 'primeiro emprego', 'chuva na praça', 'mãe chamando pra jantar', 'final de campeonato', 'rolê sem dinheiro', 'vizinho barulhento', 'prova surpresa', 'marmita fria', 'wi-fi caindo', 'fila do pão', 'tênis novo', 'calor de 40 graus', 'boleto vencendo', 'amigo que some', 'sonho grande', 'respeito na roda'];
@@ -93,7 +94,22 @@ function Rolando({ cfg, aoTerminar }) {
     }
     setVersos(nova);
   };
-  const voz = useVoz({ aoVerso: registrar });
+  const soltarMicDoTreino = () => {
+    if (medidor.current) medidor.current.encerrar();
+    medidor.current = null;
+    if (fluxoDoMic.current) for (const t of fluxoDoMic.current.getTracks()) t.stop();
+    fluxoDoMic.current = null;
+  };
+  const voz = useVoz({
+    aoVerso: registrar,
+    // a legenda tropeçou com o microfone do medidor aberto: solta ele (fica sem medida de encaixe, mas com os versos)
+    aoProblema: (codigo) => {
+      if ((codigo !== 'audio_capture' && codigo !== 'short_sessions') || !fluxoDoMic.current) return;
+      soltarMicDoTreino();
+      marcarBriga();
+      avisar('Neste aparelho não dá pra medir o encaixe e ouvir a rima ao mesmo tempo. Fiquei ouvindo a rima.', 7000);
+    },
+  });
   // No site, o microfone de verdade mede o encaixe no beat, as pausas e os vícios de fala.
   const medidor = useRef(null);
   const fluxoDoMic = useRef(null);
@@ -121,7 +137,8 @@ function Rolando({ cfg, aoTerminar }) {
       /* sem microfone: segue só com a legenda */
     }
   };
-  const noSite = !!(window.claude && window.claude.web);
+  // no celular o medidor de encaixe não abre: ele tomaria o microfone da legenda (mic.js)
+  const comMedidor = modoDoMic(voz.pronto !== false) !== 'legenda' && !!(window.claude && window.claude.web);
   // Acabou: fecha o microfone e ESPERA o fim do último verso chegar antes de fechar a conta.
   const encerrar = async (segundos) => {
     if (acabou.current) return;
@@ -167,7 +184,7 @@ function Rolando({ cfg, aoTerminar }) {
       </div>
       ${fechando
         ? html`<p class="dica-acao">Fechando o seu último verso…</p>`
-        : html`<${BotaoDeVoz} voz=${voz} mic=${noSite ? { abrir: abrirMic, aberto: !!medidor.current } : null} dica="Toque uma vez e rime em cima do beat." />`}
+        : html`<${BotaoDeVoz} voz=${voz} mic=${comMedidor ? { abrir: abrirMic, aberto: !!medidor.current } : null} dica="Toque uma vez e rime em cima do beat." />`}
       <${VolumeDoBeat} />
     </section>
     <div class="linha-botoes">

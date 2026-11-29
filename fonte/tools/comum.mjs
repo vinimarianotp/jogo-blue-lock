@@ -19,10 +19,48 @@ async function prepararWeb(p) {
     const q = new URLSearchParams(location.search);
     const ABRE = Number(q.get('abre') || 10);
     const FECHA = Number(q.get('fecha') || 10);
+    // ?briga=1: igual celular de verdade, o reconhecimento de voz dá erro enquanto a página segura o microfone
+    // ?semrede=1: navegador em que a legenda nunca funciona (Opera GX, Brave): todo começo dá erro de rede
+    const BRIGA = q.get('briga') === '1';
+    const SEMREDE = q.get('semrede') === '1';
+    window.__capturas = 0; // quantas vezes a página pediu o microfone (getUserMedia)
+    window.__micDaPagina = 0; // capturas ainda abertas
+    try {
+      const md = navigator.mediaDevices;
+      const original = md.getUserMedia.bind(md);
+      md.getUserMedia = async (c) => {
+        const fluxo = await original(c);
+        window.__capturas += 1;
+        window.__micDaPagina += 1;
+        let aberto = true;
+        for (const t of fluxo.getTracks()) {
+          const parar = t.stop.bind(t);
+          t.stop = () => { if (aberto) { aberto = false; window.__micDaPagina -= 1; } parar(); };
+        }
+        return fluxo;
+      };
+    } catch { /* sem microfone no navegador de teste */ }
     class FalsoRec {
       constructor() { FalsoRec.atual = this; }
       // ?abre=ms e ?fecha=ms imitam o microfone de verdade: demora pra abrir e o fim da fala chega atrasado
-      start() { FalsoRec.res = []; setTimeout(() => { this.vivo = true; this.onstart && this.onstart({}); this.onaudiostart && this.onaudiostart({}); }, ABRE); }
+      start() {
+        FalsoRec.res = [];
+        FalsoRec.tentativas = (FalsoRec.tentativas || 0) + 1;
+        if (SEMREDE || (BRIGA && window.__micDaPagina > 0)) {
+          setTimeout(() => { this.onerror && this.onerror({ error: SEMREDE ? 'network' : 'audio-capture' }); this.onend && this.onend({}); }, 40);
+          return;
+        }
+        setTimeout(() => {
+          this.vivo = true;
+          this.onstart && this.onstart({});
+          this.onaudiostart && this.onaudiostart({});
+          // a briga é contínua: se a página pegar o microfone com o reconhecimento já aberto, ele cai
+          if (BRIGA) this.vigia = setInterval(() => {
+            if (!this.vivo) return clearInterval(this.vigia);
+            if (window.__micDaPagina > 0) { clearInterval(this.vigia); this.vivo = false; this.onerror && this.onerror({ error: 'audio-capture' }); this.onend && this.onend({}); }
+          }, 60);
+        }, ABRE);
+      }
       stop() { this.vivo = false; setTimeout(() => this.onend && this.onend({}), FECHA); }
       abort() { this.stop(); }
       addEventListener(tipo, cb) { this['on' + tipo] = cb; }
@@ -31,6 +69,7 @@ async function prepararWeb(p) {
     FalsoRec.res = [];
     window.SpeechRecognition = window.webkitSpeechRecognition = FalsoRec;
     window.__mic = () => (FalsoRec.atual && FalsoRec.atual.vivo ? 'listening' : 'idle');
+    window.__tentativasDeVoz = () => FalsoRec.tentativas || 0;
     // fala que ainda está saindo da boca: fica como palpite e só vira verso quando o microfone fecha
     window.__comecarAFalar = (texto) => {
       const r = FalsoRec.atual;

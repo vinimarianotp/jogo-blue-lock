@@ -1,5 +1,7 @@
 // ui/efeitos.js — plateia, confete e o destaque da palavra que rimou.
 import { html, useEffect, useRef, useMemo } from './base.js';
+import { avatarSVG, randomAvatar } from '../avatar.js';
+import { mapaSVG } from '../mapas.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapar = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -93,4 +95,34 @@ export function Confete({ tiros }) {
     return () => cancelAnimationFrame(quadro.current);
   }, [tiros]);
   return html`<canvas class="confete" ref=${ref} aria-hidden="true"></canvas>`;
+}
+
+/**
+ * O lugar da batalha (mapa em pixel art) com o público lá atrás: gente de verdade do jogo (mesmos bonecos),
+ * que fica no balanço e, quando sai rima boa (agito), levanta os braços e pula.
+ */
+export function Cenario({ mapa, semente, agito }) {
+  const fundo = useMemo(() => mapaSVG(mapa), [mapa]);
+  const gente = useMemo(() => {
+    let s = 7;
+    for (const ch of String(semente || 'roda')) s = (s * 31 + ch.charCodeAt(0)) % 2147483647;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const fila = (n) =>
+      Array.from({ length: n }, () => {
+        const cfg = { ...randomAvatar(rnd), fundo: 'nenhum' };
+        return { parado: avatarSVG(cfg, { mood: 'idle', flip: rnd() > 0.5 }), pulando: avatarSVG(cfg, { mood: 'hype', flip: rnd() > 0.5 }), atraso: -(rnd() * 0.7).toFixed(2), sobe: Math.round(rnd() * 8) };
+      });
+    return { tras: fila(14), frente: fila(13) };
+  }, [semente]);
+  const pessoa = (g, i) => html`<span class="torcedor" key=${i} style=${`animation-delay:${g.atraso}s;margin-bottom:${g.sobe}%`}>
+    <span class="parado" dangerouslySetInnerHTML=${{ __html: g.parado }}></span>
+    <span class="pulando" dangerouslySetInnerHTML=${{ __html: g.pulando }}></span>
+  </span>`;
+  return html`<div class="cenario" aria-hidden="true">
+    <div class="cenario-fundo" dangerouslySetInnerHTML=${{ __html: fundo }}></div>
+    <div class=${'publico' + (agito ? ' agito' : '')}>
+      <div class="fila tras">${gente.tras.map(pessoa)}</div>
+      <div class="fila frente">${gente.frente.map(pessoa)}</div>
+    </div>
+  </div>`;
 }

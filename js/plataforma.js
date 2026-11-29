@@ -55,6 +55,17 @@ export const guarda = criarGuarda('localStorage');
 /** Fica só nesta aba (identidade dentro da sala) — duas abas viram dois jogadores. */
 export const guardaDaAba = criarGuarda('sessionStorage');
 
+/** Celular ou tablet (?celular=1 força, pros roteiros de teste). */
+export function ehCelular() {
+  try {
+    if (/[?&]celular=1/.test(location.search)) return true;
+    const ua = navigator.userAgent || '';
+    return /android|iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  } catch {
+    return false;
+  }
+}
+
 export function idAleatorio(n = 8) {
   const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
   let s = '';
