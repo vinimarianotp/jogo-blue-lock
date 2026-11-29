@@ -1618,7 +1618,13 @@
     if (cancelado()) throw falha('cancelled', 'cancelado antes de sair');
     const chave = lerChave();
     if (!chave) throw falha('not_granted', 'não há chave de IA guardada neste navegador');
-    const corpo = JSON.stringify(comoJson ? { contents, generationConfig: { responseMimeType: 'application/json' } } : { contents });
+    // O jogo é batalha de rima: xingamento e ameaça figurada entre os MCs fazem parte. Por isso o filtro de
+    // "assédio" e de "conteúdo perigoso" só barra o que for grave; discurso de ódio segue no padrão.
+    const safetySettings = [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
+    ];
+    const corpo = JSON.stringify(comoJson ? { contents, safetySettings, generationConfig: { responseMimeType: 'application/json' } } : { contents, safetySettings });
     const ctl = new AbortController();
     const abortar = () => ctl.abort();
     if (sinal) sinal.addEventListener('abort', abortar, { once: true });
