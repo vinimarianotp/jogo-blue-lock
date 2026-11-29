@@ -14,12 +14,12 @@ await foto('2-vez');
 await p.getByRole('button', { name: /Encerrar a vez/ }).click();
 await p.waitForTimeout(700);
 await foto('3-pausa');
-await p.waitForFunction(() => /Round 1/i.test(document.querySelector('.relogio small').textContent) && document.querySelector('.mic-botao'), null, { timeout: 8000 });
+console.log((await p.locator('.no-ar-linha.pronto').count()) === 1 ? '  ok  na troca de MC o microfone continua aberto, esperando a vez' : 'FALHOU o microfone fechou na troca de MC');
 await falar(p, ['Respondo na lata sem enrolação']);
 await p.getByRole('button', { name: /Encerrar a vez/ }).click();
 await p.waitForTimeout(700);
 await foto('4-voto');
-await p.waitForSelector('.voto-ia em', { timeout: 6000 });
+await p.waitForSelector('.voto-ia em', { timeout: 10000 });
 await foto('4b-voto-com-ia');
 await p.locator('.voto-cartas .btn').first().click({ timeout: 1500 }).catch(() => {}); // a IA pode decidir antes do toque
 await p.waitForSelector('text=vai pra', { timeout: 8000 });

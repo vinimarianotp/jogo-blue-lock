@@ -8,7 +8,7 @@
 
 let ctx = null;
 let nos = null;                    // { entradaBeat, busBeat, duck, busFx, master }
-const vol = { geral: 0.9, beat: 0.8, efeitos: 1 };
+const vol = { geral: 0.9, beat: 1, efeitos: 0.8 };
 const NIVEL_BEAT = 0.42;           // o beat fica abaixo da torcida mesmo com o volume no máximo
 
 const NOMES_SONS = ['grito1', 'grito2', 'grito3', 'delirio', 'buzina', 'gongo', 'scratch', 'aplauso', 'bip', 'vitoria', 'vaia'];
@@ -90,12 +90,12 @@ function aoMudarEstado() {
   }
 }
 
-/** Lê ou ajusta os volumes { geral, beat, efeitos } (0..1). Devolve o estado atual. */
+/** Lê ou ajusta os volumes { geral, efeitos } (0..1) e beat (0..2). Devolve o estado atual. */
 export function volumes(patch) {
   if (patch && typeof patch === 'object') {
     for (const k of ['geral', 'beat', 'efeitos']) {
       const x = Number(patch[k]);
-      if (patch[k] != null && Number.isFinite(x)) vol[k] = clamp(x, 0, 1);
+      if (patch[k] != null && Number.isFinite(x)) vol[k] = clamp(x, 0, k === 'beat' ? 2 : 1); // o beat vai até 200%
     }
     if (ctx && nos) {
       try {

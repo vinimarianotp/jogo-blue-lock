@@ -183,7 +183,7 @@ function Gaveta({ rota, sala, aoFechar }) {
       ${item('pontos', 'trofeu', 'Pontos')}
       <hr />
       <div class="volumes">
-        <label for="vol-beat">Beat</label><input id="vol-beat" type="range" min="0" max="1" step="0.05" value=${p.vol.beat} onInput=${vol('beat')} />
+        <label for="vol-beat">Beat ${Math.round(p.vol.beat * 100)}%</label><input id="vol-beat" type="range" min="0" max="2" step="0.05" value=${p.vol.beat} onInput=${vol('beat')} />
         <label for="vol-efeitos">Plateia</label><input id="vol-efeitos" type="range" min="0" max="1" step="0.05" value=${p.vol.efeitos} onInput=${vol('efeitos')} />
       </div>
       ${window.claude && window.claude.web && html`<${ChaveDaIA} />`}
@@ -242,7 +242,9 @@ function App() {
   useEffect(() => {
     if (rota.tela === 'local' && !local) {
       const nomes = ['MC Um', 'MC Dois'];
-      setLocal(new SalaLocal({ jogadores: nomes.map((nome) => ({ nome, avatar: encodeAvatar(randomAvatar()) })) }));
+      const nova = new SalaLocal({ jogadores: nomes.map((nome) => ({ nome, avatar: encodeAvatar(randomAvatar()) })) });
+      if (location.search.includes('teste')) window.__sala = nova; // gancho pros roteiros de teste
+      setLocal(nova);
     }
   }, [rota.tela]);
 

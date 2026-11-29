@@ -16,16 +16,31 @@ async function prepararWeb(p) {
     window.BDR_CONFIG = { brokers: ['ws://localhost:1895/mqtt'] };
     try { localStorage.setItem('bdr:gemini', JSON.stringify('chave-de-teste')); } catch {}
     // reconhecimento de voz de mentira: o teste "fala" chamando window.__ditar('frase')
+    const q = new URLSearchParams(location.search);
+    const ABRE = Number(q.get('abre') || 10);
+    const FECHA = Number(q.get('fecha') || 10);
     class FalsoRec {
       constructor() { FalsoRec.atual = this; }
-      start() { this.vivo = true; FalsoRec.res = []; setTimeout(() => { this.onstart && this.onstart({}); this.onaudiostart && this.onaudiostart({}); }, 10); }
-      stop() { this.vivo = false; setTimeout(() => this.onend && this.onend({}), 10); }
+      // ?abre=ms e ?fecha=ms imitam o microfone de verdade: demora pra abrir e o fim da fala chega atrasado
+      start() { FalsoRec.res = []; setTimeout(() => { this.vivo = true; this.onstart && this.onstart({}); this.onaudiostart && this.onaudiostart({}); }, ABRE); }
+      stop() { this.vivo = false; setTimeout(() => this.onend && this.onend({}), FECHA); }
       abort() { this.stop(); }
       addEventListener(tipo, cb) { this['on' + tipo] = cb; }
       removeEventListener() {}
     }
     FalsoRec.res = [];
     window.SpeechRecognition = window.webkitSpeechRecognition = FalsoRec;
+    window.__mic = () => (FalsoRec.atual && FalsoRec.atual.vivo ? 'listening' : 'idle');
+    // fala que ainda está saindo da boca: fica como palpite e só vira verso quando o microfone fecha
+    window.__comecarAFalar = (texto) => {
+      const r = FalsoRec.atual;
+      if (!r || !r.vivo) return false;
+      const a = [{ transcript: texto, confidence: 0.9 }];
+      a.isFinal = false;
+      FalsoRec.res.push(a);
+      r.onresult && r.onresult({ resultIndex: FalsoRec.res.length - 1, results: FalsoRec.res });
+      return true;
+    };
     window.__ditar = (texto) => {
       const r = FalsoRec.atual;
       if (!r || !r.vivo) return false;
@@ -62,8 +77,10 @@ export const relatorio = () => console.log(erros.length ? 'ERROS:\n' + [...new S
 
 /** "Fala" versos na vez: liga o microfone (se preciso) e dita cada frase. */
 export async function falar(p, versos) {
-  await p.waitForSelector('.mic-botao, .passar-botao', { timeout: 8000 });
+  await p.waitForSelector('.mic-botao, .passar-botao, .no-ar-linha', { timeout: 8000 });
   if (await p.locator('.mic-botao[aria-pressed=false]').count()) await p.locator('.mic-botao').click();
+  // o microfone leva um instante pra abrir, e quem abriu antes da vez espera a vez começar
+  await p.waitForSelector('.no-ar-linha:not(.abrindo):not(.pronto), .mic-botao.no-ar', { timeout: 15000 });
   for (const v of versos) {
     await p.evaluate((t) => window.__ditar(t), v);
     await p.waitForTimeout(300);

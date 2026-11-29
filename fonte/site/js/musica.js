@@ -69,10 +69,46 @@ function contexto() {
   return ctx;
 }
 
+/** Volume do beat: o controle vai até 200% (pra quem acha baixo, ou quando o aparelho abaixa o som ao abrir o microfone). */
 const volumeDoBeat = () => {
   const v = volumes();
-  return Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6)));
+  return Math.max(0, Math.min(2, (v.geral ?? 1) * (v.beat ?? 1)));
 };
+
+// Música baixa de fábrica (muito MP3 baixado vem assim) sobe até um nível de beat de verdade.
+const niveis = new WeakMap();
+function reforco(buf) {
+  if (!buf) return 1;
+  if (niveis.has(buf)) return niveis.get(buf);
+  let soma = 0;
+  let n = 0;
+  for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) {
+    const d = buf.getChannelData(c);
+    const passo = Math.max(1, Math.floor(d.length / 200000));
+    for (let i = 0; i < d.length; i += passo) {
+      soma += d[i] * d[i];
+      n += 1;
+    }
+  }
+  const rms = n ? Math.sqrt(soma / n) : 0;
+  const g = rms > 0.0005 ? Math.max(1, Math.min(4, 0.2 / rms)) : 1;
+  niveis.set(buf, g);
+  return g;
+}
+
+// Tudo que é beat passa por um limitador: dá pra subir o volume sem estourar a caixa.
+let teto = null;
+function saida() {
+  if (teto && teto.context === ctx) return teto;
+  teto = ctx.createDynamicsCompressor();
+  teto.threshold.value = -6;
+  teto.knee.value = 4;
+  teto.ratio.value = 20;
+  teto.attack.value = 0.003;
+  teto.release.value = 0.12;
+  teto.connect(ctx.destination);
+  return teto;
+}
 
 /** Chame num toque da pessoa: libera o som dos beats gravados. */
 export function destravarMusica() {
@@ -149,21 +185,27 @@ function tocarGravado(id) {
     }
     destravarMusica();
     ganhoGravado = ctx.createGain();
-    ganhoGravado.gain.value = volumeDoBeat();
+    ganhoGravado.reforco = reforco(buf);
+    ganhoGravado.gain.value = volumeDoBeat() * ganhoGravado.reforco;
     fonteGravada = ctx.createBufferSource();
     fonteGravada.buffer = buf;
     fonteGravada.loop = true;
     fonteGravada.loopStart = 0;
     fonteGravada.loopEnd = Math.min(buf.duration, BEATS_GRAVADOS[id].laco);
-    fonteGravada.connect(ganhoGravado).connect(ctx.destination);
+    fonteGravada.connect(ganhoGravado).connect(saida());
     fonteGravada.start();
   });
 }
 
 /** Quando a pessoa mexe no volume, o beat que está tocando acompanha. */
 export function acertarVolume() {
-  if (ganhoGravado) ganhoGravado.gain.value = volumeDoBeat();
-  if (ganho) ganho.gain.value = volumeDoBeat();
+  if (ganhoGravado) ganhoGravado.gain.value = volumeDoBeat() * (ganhoGravado.reforco || 1);
+  if (ganho) ganho.gain.value = volumeDoBeat() * (ganho.reforco || 1);
+  try {
+    if (yt && ytTocando) yt.setVolume(Math.round(Math.min(1, volumeDoBeat()) * 100));
+  } catch {
+    /* player ainda carregando */
+  }
 }
 
 // ------------------------------------------------------------ beat do YouTube (só no site)
@@ -215,8 +257,7 @@ async function tocarYouTube(video) {
   }
   caixa.hidden = false;
   ytTocando = true;
-  const v = volumes();
-  const volume = Math.round(Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6))) * 100);
+  const volume = Math.round(Math.min(1, volumeDoBeat()) * 100);
   try {
     const YT = await carregarYouTube();
     if (!ytTocando) return;
@@ -273,13 +314,13 @@ export function soltarBeat(id) {
   if (fonte) return true;
   try {
     ctx.resume();
-    const v = volumes();
     ganho = ctx.createGain();
-    ganho.gain.value = Math.max(0, Math.min(1, (v.geral ?? 1) * (v.beat ?? 0.6)));
+    ganho.reforco = reforco(faixa);
+    ganho.gain.value = volumeDoBeat() * ganho.reforco;
     fonte = ctx.createBufferSource();
     fonte.buffer = faixa;
     fonte.loop = true;
-    fonte.connect(ganho).connect(ctx.destination);
+    fonte.connect(ganho).connect(saida());
     fonte.start();
   } catch {
     fonte = null;

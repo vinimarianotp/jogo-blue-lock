@@ -19,6 +19,7 @@ export const DUR = {
 export const FORMATOS = [1, 2, 3];
 export const TEMPOS = [25, 30, 45, 60];
 export const PENA_PASSAR = { rima: 2, podio: 1 }; // o que perde quem passa a vez antes do tempo
+export const FECHO = 3500; // depois do gongo, o verso que o MC já estava soltando ainda vale por esse tempo
 export const IA_ESPERA = 20000; // quanto a votação segura esperando a nota do Jurado IA
 
 const OUTRO = { A: 'B', B: 'A' };
@@ -402,6 +403,8 @@ export class Motor {
           abrirVez(0);
           break;
         case 'vez':
+          // o reconhecimento de voz chega atrasado: o fim do verso desta vez ainda entra por alguns segundos
+          if (ordem[bat.i]) this._fecho = { k: chaveVez(bat), time: ordem[bat.i][0], pid: ordem[bat.i][1], ate: agora + FECHO };
           if (bat.i < ordem.length - 1) {
             bat.et = 'pausa';
             bat.i += 1;
@@ -507,9 +510,15 @@ export class Motor {
   /** linhas = [[seq, texto], ...] — as últimas linhas que o MC mandou nesta vez. */
   linhas(pid, k, linhas) {
     const bat = this.e.bat;
-    if (!bat || bat.et !== 'vez' || k !== chaveVez(bat)) return false;
-    const vez = vezAtual(bat, this.e.cfg);
-    if (!vez || vez.pid !== pid || !Array.isArray(linhas)) return false;
+    if (!bat || !Array.isArray(linhas)) return false;
+    let vez = null;
+    if (bat.et === 'vez' && k === chaveVez(bat)) vez = vezAtual(bat, this.e.cfg);
+    else {
+      // a vez acabou agora há pouco: o verso que já estava saindo da boca ainda vale
+      const f = this._fecho;
+      if (f && f.k === k && this.agora() <= f.ate && (bat.et === 'pausa' || bat.et === 'voto' || bat.et === 'vez') && k.startsWith(`${bat.id}.${bat.rd}.`)) vez = f;
+    }
+    if (!vez || vez.pid !== pid) return false;
     let reg = this._linhas.get(k);
     if (!reg) this._linhas.set(k, (reg = { mapa: new Map(), creditado: 0 }));
     let novo = false;

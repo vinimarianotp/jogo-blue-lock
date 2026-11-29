@@ -2,8 +2,8 @@
 import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js';
 import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js';
 import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js';
-import { BEATS, som, torcida, destravarAudio } from '../audio.js';
-import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica } from '../musica.js';
+import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js';
+import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js';
 import { LIMITE_DA_SALA } from '../sala.js';
 import { podeJulgar } from '../motor.js';
 import { copiar, usar } from '../plataforma.js';
@@ -88,6 +88,21 @@ function Confronto({ sala }) {
 }
 
 /** Beat próprio: um MP3 que a pessoa baixou e escolhe do aparelho. Toca no lugar do beat do jogo, só neste aparelho. */
+/** Volume do beat, bem à mão: vai até 200% pra quem acha o beat baixo na hora de rimar. */
+export function VolumeDoBeat() {
+  const p = usePerfil();
+  const mudar = (e) => {
+    const v = { ...p.vol, beat: Number(e.target.value) };
+    perfil.mudar({ vol: v });
+    volumes(v);
+    acertarVolume();
+  };
+  return html`<label class="volume-beat">
+    <span>Volume do beat · ${Math.round(p.vol.beat * 100)}%</span>
+    <input type="range" min="0" max="2" step="0.05" value=${p.vol.beat} onInput=${mudar} aria-label="Volume do beat" />
+  </label>`;
+}
+
 export function MinhaMusica({ aoMudar }) {
   const [nome, setNome] = useState(nomeDaMusica());
   const [abrindo, setAbrindo] = useState(false);
@@ -232,6 +247,7 @@ function Regras({ sala }) {
         <button type="button" class="btn fantasma pequeno" onClick=${ouvir}><${Icone} n=${previa ? 'parar' : 'tocar'} /> ${previa ? 'Parar' : 'Ouvir o beat'}</button>
         <${MinhaMusica} aoMudar=${() => { cortarBeat(); setPrevia(false); }} />
       </div>
+      <${VolumeDoBeat} />
     </div>
   </section>`;
 }
@@ -558,12 +574,47 @@ function Letreiro({ sala, bat, cfg, vez, resto }) {
   return html`<div class="letreiro"><div class="chamada-etapa">${corpo}</div></div>`;
 }
 
-/** A vez é na voz: um toque abre o microfone e cada frase vira um verso na tela de todo mundo. */
-function VozDaVez({ sala }) {
-  const voz = useVoz({ aoVerso: (t) => sala.mandarLinha(t), aoParcial: (t) => sala.rascunhar(t) });
+/**
+ * A vez é na voz: um toque abre o microfone e cada frase vira um verso na tela de todo mundo.
+ * espera = quem vai rimar agora abre o microfone antes da vez começar.
+ */
+function VozDaVez({ sala, voz, espera }) {
   const noSite = !!(window.claude && window.claude.web);
   const mic = noSite ? { abrir: () => sala.abrirMic(), aberto: sala.micAberto() } : null;
-  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} aoPassar=${() => sala.passarVez()} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
+  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} espera=${espera} aoPassar=${() => sala.passarVez()} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
+}
+
+/**
+ * O microfone da batalha vive a batalha inteira (não nasce e morre a cada vez), por dois motivos:
+ * - ele abre ANTES da vez (quem vai rimar agora), pra primeira palavra não se perder enquanto o microfone liga;
+ * - ele fecha um instante DEPOIS do gongo, pro fim do verso ainda entrar.
+ */
+function useMicDaBatalha(sala) {
+  const b = sala.bat;
+  const rimo = sala.local || !!(b && (b.A.includes(sala.pid) || b.B.includes(sala.pid))); // jurado e plateia não abrem microfone
+  const voz = useVoz({ aoVerso: (t) => sala.mandarLinha(t), aoParcial: (t) => sala.rascunhar(t), ligado: rimo });
+  const minha = sala.minhaVez();
+  const proximo = sala.souOProximo();
+  const fechando = !minha && !proximo && sala.fechandoMinha(1500);
+  const quer = minha || proximo || fechando;
+  const jaAbriu = useRef(false); // a pessoa já abriu o microfone nesta batalha
+  if (voz.noAr) jaAbriu.current = true;
+  // abriu o microfone com a vez já rolando: um bip avisa a hora em que ele começou a ouvir de verdade
+  useEffect(() => {
+    if (voz.noAr && sala.minhaVez()) som('bip', { volume: 0.5 });
+  }, [voz.noAr]);
+  useEffect(() => {
+    if (!quer) {
+      voz.parar();
+      return;
+    }
+    // depois do primeiro toque, o microfone tenta voltar sozinho quando chega a vez de novo
+    if ((minha || proximo) && jaAbriu.current && voz.pronto && voz.estado === 'idle') {
+      voz.abrir({ quieto: true });
+      if (window.claude && window.claude.web && !sala.micAberto()) sala.abrirMic();
+    }
+  }, [quer, minha, proximo]);
+  return voz;
 }
 
 /** Conversa reservada: só quem está julgando esta batalha vê e escreve aqui. */
@@ -609,7 +660,7 @@ function Veredito({ sala, bat }) {
   </div>`;
 }
 
-function Acoes({ sala, bat, vez }) {
+function Acoes({ sala, bat, vez, voz }) {
   const et = bat.et;
   const minha = sala.minhaVez();
   const host = sala.souHost;
@@ -625,8 +676,8 @@ function Acoes({ sala, bat, vez }) {
     const reacoes = html`<div class="fila" style="justify-content:center">
       <div class="reacoes">${['🔥', '👏', '💀', '😂'].map((em) => html`<button type="button" key=${em} aria-label=${'Reagir ' + em} onClick=${() => sala.reagir(em)}>${em}</button>`)}</div>
     </div>`;
-    if (sala.local) return html`<div class="acoes"><${VozDaVez} sala=${sala} />${barraHost}</div>`;
-    if (minha) return html`<div class="acoes"><${VozDaVez} sala=${sala} />${host && html`<div class="barra-host"><button type="button" class="btn fantasma pequeno" onClick=${() => sala.encerrarBatalha()}>Parar a batalha</button></div>`}</div>`;
+    if (sala.local) return html`<div class="acoes"><${VozDaVez} sala=${sala} voz=${voz} />${barraHost}</div>`;
+    if (minha) return html`<div class="acoes"><${VozDaVez} sala=${sala} voz=${voz} />${host && html`<div class="barra-host"><button type="button" class="btn fantasma pequeno" onClick=${() => sala.encerrarBatalha()}>Parar a batalha</button></div>`}</div>`;
     return html`<div class="acoes">${mesa}${reacoes}${barraHost}</div>`;
   }
   if (et === 'voto') {
@@ -643,7 +694,7 @@ function Acoes({ sala, bat, vez }) {
         ${barraHost}
       </div>`;
     }
-    return html`<div class="acoes"><p class="dica-acao">Os jurados estão votando…</p>${barraHost}</div>`;
+    return html`<div class="acoes"><p class="dica-acao">${sala.fechandoMinha(1500) && voz && (voz.noAr || voz.fechando) ? 'Fechando o seu verso…' : 'Os jurados estão votando…'}</p>${barraHost}</div>`;
   }
   if (et === 'fim') {
     return html`<div class="acoes">
@@ -652,7 +703,15 @@ function Acoes({ sala, bat, vez }) {
         : html`<p class="dica-acao">Esperando ${sala.jogador(sala.hostPid).nome} puxar a próxima.</p>`}
     </div>`;
   }
-  const dica = et === 'intro' ? 'Se prepara…' : et === 'pausa' ? (vez && vez.pid === sala.pid ? 'É você! Respira e vem.' : 'Troca de MC.') : '';
+  // quem vai rimar agora já abre o microfone: quando a vez começar, ele está ouvindo
+  if ((et === 'intro' || et === 'pausa') && sala.souOProximo()) {
+    const falta = Math.max(1, Math.ceil(sala.restante() / 1000));
+    const quem = sala.local ? sala.jogador(sala.proximoMC()).nome + ' rima' : 'você rima';
+    return html`<div class="acoes"><${VozDaVez} sala=${sala} voz=${voz} espera=${`${quem} em ${falta} s`} />${barraHost}</div>`;
+  }
+  // acabou de rimar: o fim do verso ainda está chegando
+  const fechando = et === 'pausa' && sala.fechandoMinha(1500) && voz && (voz.noAr || voz.fechando);
+  const dica = fechando ? 'Fechando o seu verso…' : et === 'intro' ? 'Se prepara…' : et === 'pausa' ? 'Troca de MC.' : '';
   return html`<div class="acoes">${et === 'pausa' ? mesa : null}<p class="dica-acao">${dica}</p>${barraHost}</div>`;
 }
 
@@ -673,6 +732,7 @@ function Arena({ sala }) {
   const destaqueT = useRef(null);
   const agitoT = useRef(null);
   useTique(200, bat.et !== 'fim');
+  const voz = useMicDaBatalha(sala);
 
   useEffect(() => {
     const carimbar = (texto, classe) => {
@@ -760,7 +820,7 @@ function Arena({ sala }) {
     </div>
     <${Letreiro} sala=${sala} bat=${bat} cfg=${cfg} vez=${vez} resto=${resto} />
     <${Plateia} agito=${agito} />
-    <${Acoes} sala=${sala} bat=${bat} vez=${vez} />
+    <${Acoes} sala=${sala} bat=${bat} vez=${vez} voz=${voz} />
     <div class="carimbos" aria-hidden="true">
       ${carimbos.map((c) => html`<span key=${c.id} class=${'carimbo ' + c.classe} style=${`left:${c.x}%;top:${c.y}%;--giro:${c.giro}deg`}>${c.texto}</span>`)}
       ${voadores.map((v) => html`<span key=${v.id} class="voador" style=${`left:${v.x}%;--giro:${v.giro}deg`}>${v.emoji}</span>`)}

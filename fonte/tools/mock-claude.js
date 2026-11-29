@@ -95,18 +95,46 @@
   // ditado de mentira: o teste chama window.__ditar('frase') pra "falar"
   const dit = { estado: 'idle', parcial: new Set(), final: new Set(), st: new Set() };
   const mudar = (estado, reason) => { dit.estado = estado; for (const cb of dit.st) cb({ state: estado, reason }); };
+  // Igual ao de verdade: demora pra abrir (?abre=ms) e, ao parar, o fim da fala chega atrasado (?fecha=ms).
+  const ABRE = Number(params.get('abre') || 120);
+  const FECHA = Number(params.get('fecha') || 250);
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  let solto = ''; // palpite que ainda não virou verso
   const dictation = {
-    async start() { mudar('listening'); },
-    async stop() { if (dit.estado !== 'idle') mudar('idle', 'stopped'); },
+    async start() {
+      if (dit.estado === 'listening') return;
+      mudar('starting');
+      await espera(ABRE);
+      if (dit.estado === 'starting') mudar('listening');
+    },
+    async stop() {
+      if (dit.estado === 'idle') return;
+      mudar('finishing');
+      await espera(FECHA);
+      const rabo = (solto + ' ' + (window.__rabo || '')).trim();
+      solto = '';
+      window.__rabo = '';
+      if (rabo) for (const cb of dit.final) cb({ text: ' ' + rabo });
+      mudar('idle', 'stopped');
+    },
     active: () => dit.estado !== 'idle',
     onPartial(cb) { dit.parcial.add(cb); return () => dit.parcial.delete(cb); },
     onFinal(cb) { dit.final.add(cb); return () => dit.final.delete(cb); },
     onState(cb) { dit.st.add(cb); return () => dit.st.delete(cb); },
   };
+  window.__mic = () => dit.estado;
   window.__ditar = (texto) => {
     if (dit.estado !== 'listening') return false;
     for (const cb of dit.parcial) cb({ text: texto.slice(0, 12) });
+    solto = '';
     for (const cb of dit.final) cb({ text: ' ' + texto });
+    return true;
+  };
+  // fala que ainda está saindo da boca: só vira verso quando o microfone fecha
+  window.__comecarAFalar = (texto) => {
+    if (dit.estado !== 'listening') return false;
+    solto = texto;
+    for (const cb of dit.parcial) cb({ text: texto });
     return true;
   };
   sample.json = async (pedido) => {

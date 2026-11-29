@@ -20,10 +20,17 @@ export const PAPEIS = [
 ];
 export const nomeDoPapel = (id) => (PAPEIS.find((p) => p.id === id) || PAPEIS[0]).nome;
 
-const PADRAO = { nome: '', avatar: '', papel: 'mc', xp: 0, batalhas: 0, vitorias: 0, rimas: 0, combo: 0, julgadas: 0, camps: 0, treinos: 0, historico: [], contadas: [], vol: { geral: 0.9, beat: 0.55, efeitos: 1 } };
+const PADRAO = { nome: '', avatar: '', papel: 'mc', xp: 0, batalhas: 0, vitorias: 0, rimas: 0, combo: 0, julgadas: 0, camps: 0, treinos: 0, historico: [], contadas: [], vol: { geral: 0.9, beat: 1, efeitos: 0.8 }, volV: 2 };
 
-let dados = { ...PADRAO, ...guarda.ler('perfil', {}) };
+const guardado = guarda.ler('perfil', {});
+let dados = { ...PADRAO, ...guardado };
 dados.vol = { ...PADRAO.vol, ...(dados.vol || {}) };
+// O beat saía baixo de fábrica (55%) e a plateia cobria ele: quem vem da versão antiga sobe pro novo padrão.
+if ((guardado.volV | 0) < 2) {
+  dados.vol = { ...dados.vol, beat: Math.max(1, Number(dados.vol.beat) || 0), efeitos: Math.min(0.8, Number(dados.vol.efeitos) || 0.8) };
+  dados.volV = 2;
+  if (guardado.avatar) guarda.gravar('perfil', dados);
+}
 if (!Array.isArray(dados.historico)) dados.historico = [];
 if (!Array.isArray(dados.contadas)) dados.contadas = [];
 if (!dados.avatar) {

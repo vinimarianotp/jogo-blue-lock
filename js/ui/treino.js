@@ -7,8 +7,8 @@ import { perfil } from '../perfil.js';
 import { usar } from '../plataforma.js';
 import { dicionario } from './dicionario.js';
 import { marcarRima } from './efeitos.js';
-import { useVoz, BotaoDeVoz } from './voz.js';
-import { MinhaMusica } from './sala.js';
+import { useVoz, BotaoDeVoz, rabo } from './voz.js';
+import { MinhaMusica, VolumeDoBeat } from './sala.js';
 import { criarMedidorDeRitmo } from '../ritmo.js';
 import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe, notaAutomatica, medirFlow } from '../juri.js';
 import { respostaDoRobo } from '../robo.js';
@@ -22,6 +22,10 @@ function Rolando({ cfg, aoTerminar }) {
   const [dicas, setDicas] = useState([]);
   const [trocaEm, setTrocaEm] = useState(() => Date.now() + cfg.troca * 1000);
   const [versos, setVersos] = useState([]);
+  const versosRef = useRef([]); // a lista de verdade: duas frases que chegam juntas não podem se atropelar
+  const bonusRef = useRef(0);
+  const [fechando, setFechando] = useState(false);
+  const acabou = useRef(false);
   const [bonus, setBonus] = useState(0);
   const [selo, setSelo] = useState(null);
   const dic = useRef(null);
@@ -62,7 +66,7 @@ function Rolando({ cfg, aoTerminar }) {
   const analise = analisarVersos(versos);
   const pontos = analise.pontos + bonus;
   useEffect(() => {
-    if (agora >= fim) fechar(cfg.duracao);
+    if (agora >= fim) encerrar(cfg.duracao);
     else if (cfg.modo !== 'livre' && agora >= trocaEm) sortear();
   });
 
@@ -70,13 +74,15 @@ function Rolando({ cfg, aoTerminar }) {
   const registrar = (falado) => {
     const linha = String(falado || '').replace(/\s+/g, ' ').trim().slice(0, 100);
     if (!linha) return;
-    const nova = [...versos, linha];
+    const nova = [...versosRef.current, linha];
+    versosRef.current = nova;
     const a = analisarVersos(nova);
     const hit = a.rimas.find((r) => r.linha === nova.length - 1);
     let naPalavra = false;
     if (cfg.modo === 'palavras' && palavra && nivelRima(ultimaPalavra(linha), palavra) >= 1) {
       naPalavra = true;
-      setBonus((b) => b + 2);
+      bonusRef.current += 2;
+      setBonus(bonusRef.current);
     }
     if (naPalavra) {
       setSelo({ id: Date.now(), texto: 'Na palavra! +2' });
@@ -106,6 +112,7 @@ function Rolando({ cfg, aoTerminar }) {
   const abrirMic = async () => {
     if (medidor.current || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     try {
+      // o cancelamento de eco tira o beat da caixa de dentro do microfone: assim o medidor ouve só a voz
       const fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       fluxoDoMic.current = fluxo;
       medidor.current = criarMedidorDeRitmo({ fluxo });
@@ -115,11 +122,19 @@ function Rolando({ cfg, aoTerminar }) {
     }
   };
   const noSite = !!(window.claude && window.claude.web);
-  const fechar = (segundos) => {
+  // Acabou: fecha o microfone e ESPERA o fim do último verso chegar antes de fechar a conta.
+  const encerrar = async (segundos) => {
+    if (acabou.current) return;
+    acabou.current = true;
+    setFechando(true);
     const bruto = medidor.current ? medidor.current.parar() : null;
+    await Promise.race([voz.parar(), new Promise((r) => setTimeout(r, 3200))]);
+    await new Promise((r) => setTimeout(r, 120));
+    const todos = versosRef.current;
+    const a = analisarVersos(todos);
     const quaseMudo = bruto && bruto.falando != null && bruto.falando < 12;
     const ritmo = bruto ? { ...bruto, encaixe: bruto.encaixe == null || quaseMudo ? null : ajustarEncaixe(bruto.encaixe), bpm: bpmDoBeat(cfg.beat) } : null;
-    aoTerminar({ pontos, combo: analise.combo, versos: versos.length, segundos, ritmo, vicios: viciosDeFala(versos) });
+    aoTerminar({ pontos: a.pontos + bonusRef.current, combo: a.combo, versos: todos.length, segundos, ritmo, vicios: viciosDeFala(todos) });
   };
 
   const resto = Math.max(0, fim - agora);
@@ -150,11 +165,14 @@ function Rolando({ cfg, aoTerminar }) {
         ${versos.length === 0 && html`<p class="muted" style="font-weight:500">Toque no microfone e rime em voz alta no beat. O jogo escreve os versos e conta as rimas.</p>`}
         ${versos.map((v, i) => html`<p key=${i} dangerouslySetInnerHTML=${{ __html: marcarRima(v, marcas.get(i)) }}></p>`)}
       </div>
-      <${BotaoDeVoz} voz=${voz} mic=${noSite ? { abrir: abrirMic, aberto: !!medidor.current } : null} dica="Toque uma vez e rime em cima do beat." />
+      ${fechando
+        ? html`<p class="dica-acao">Fechando o seu último verso…</p>`
+        : html`<${BotaoDeVoz} voz=${voz} mic=${noSite ? { abrir: abrirMic, aberto: !!medidor.current } : null} dica="Toque uma vez e rime em cima do beat." />`}
+      <${VolumeDoBeat} />
     </section>
     <div class="linha-botoes">
       ${cfg.modo !== 'livre' && html`<button type="button" class="btn fantasma" onClick=${sortear}><${Icone} n="dado" /> Trocar agora</button>`}
-      <button type="button" class="btn papel" onClick=${() => fechar(Math.round((Date.now() - inicio) / 1000))}><${Icone} n="parar" /> Encerrar treino</button>
+      <button type="button" class="btn papel" disabled=${fechando} onClick=${() => encerrar(Math.round((Date.now() - inicio) / 1000))}><${Icone} n="parar" /> Encerrar treino</button>
     </div>
   </div>`;
 }
@@ -187,9 +205,9 @@ function RoboMC({ beat }) {
   const [comBeat, setComBeat] = useState(false);
   const [segundos, setSegundos] = useState(25);
   const [fimDaVez, setFimDaVez] = useState(0); // 0 = não é minha vez agora
-  const versoRef = useRef('');
+  const [abrindoVez, setAbrindoVez] = useState(false); // toquei, mas o microfone ainda está ligando: o tempo não conta
+  const versoRef = useRef(''); // o texto de verdade (o que chega do microfone entra aqui na hora)
   const ocupado = useRef(false);
-  versoRef.current = verso;
   useTique(250, fimDaVez > 0);
 
   const inicioDaVez = useRef(0);
@@ -198,8 +216,9 @@ function RoboMC({ beat }) {
     ocupado.current = true;
     setFimDaVez(0);
     setPensando(true);
-    await voz.parar(); // o robô não fala por cima do seu microfone
-    await new Promise((r) => setTimeout(r, 350)); // deixa a última frase do ditado chegar
+    // fecha o microfone e ESPERA o fim do verso chegar (o texto vem atrasado): nada do que você falou se perde
+    await Promise.race([voz.parar(), new Promise((r) => setTimeout(r, 3200))]);
+    await new Promise((r) => setTimeout(r, 150));
     const meu = versoRef.current.trim().slice(0, 800);
     const meus = meu.split('\n').filter(Boolean);
     let linhas = null;
@@ -227,13 +246,19 @@ function RoboMC({ beat }) {
       } else juri = 'nota 0: o jogo não ouviu nenhum verso seu nessa vez.';
     }
     setTroca((t) => [...t, { quem: 'eu', linhas: meus.length ? meus : ['(não rimou)'] }, { quem: 'robo', linhas, juri }].slice(-8));
+    versoRef.current = '';
     setVerso('');
     torcida(2);
     if (fala) fala.speak(linhas.join('. '), { rate: 1.15 }).catch(() => {});
     ocupado.current = false;
     setPensando(false);
   };
-  const voz = useVoz({ aoVerso: (t) => setVerso((v) => (v ? v + '\n' : '') + t) });
+  const voz = useVoz({
+    aoVerso: (t) => {
+      versoRef.current = (versoRef.current ? versoRef.current + '\n' : '') + t;
+      setVerso(versoRef.current);
+    },
+  });
   useEffect(() => {
     let vivo = true;
     // `sample` é uma função: tem que guardar com () => s, senão o estado chama ela em vez de guardar
@@ -245,18 +270,28 @@ function RoboMC({ beat }) {
     };
   }, []);
   useEffect(() => () => fala && fala.stop && fala.stop(), [fala]);
-  // o tempo da vez acabou: o Robô entra
+  // O tempo da vez acabou: o Robô entra. Mas se você está no meio de um verso, ele espera você fechar (até 4 s).
   const resto = fimDaVez ? Math.max(0, fimDaVez - Date.now()) : 0;
+  const fechandoVerso = fimDaVez > 0 && resto <= 0 && !!voz.parcial && Date.now() - fimDaVez < 4000;
   useEffect(() => {
-    if (fimDaVez && resto <= 0) desafiar();
+    if (fimDaVez && resto <= 0 && !fechandoVerso) desafiar();
   });
-  const comecarVez = () => {
-    if (fala) fala.stop();
-    destravarAudio();
-    setVerso('');
-    if (voz.pronto && !voz.ouvindo) voz.alternar(); // o microfone tem que nascer deste toque
+  // o relógio só começa quando o microfone está ouvindo de verdade: a primeira palavra não se perde
+  const valendo = () => {
+    setAbrindoVez(false);
+    som('bip', { volume: 0.7 });
     inicioDaVez.current = Date.now();
     setFimDaVez(Date.now() + segundos * 1000);
+  };
+  const comecarVez = () => {
+    if (abrindoVez) return;
+    if (fala) fala.stop();
+    destravarAudio();
+    versoRef.current = '';
+    setVerso('');
+    if (!voz.pronto) return valendo();
+    setAbrindoVez(true);
+    voz.abrir().then((ok) => (ok ? valendo() : setAbrindoVez(false))); // o microfone tem que nascer deste toque
   };
   // toque duplo no botão de começar não pode virar "passar a vez" sem querer
   const passarProRobo = () => {
@@ -272,6 +307,8 @@ function RoboMC({ beat }) {
     if (fala) fala.stop();
     voz.parar();
     setFimDaVez(0);
+    setAbrindoVez(false);
+    versoRef.current = '';
     setVerso('');
     setTroca([]);
   };
@@ -281,9 +318,11 @@ function RoboMC({ beat }) {
     <p class="muted" style="font-size:14.5px">Ele não tem dó: responde na rima em que você fechou e vem pra cima. Você rima no seu tempo, sem ser cortado; ele só entra quando o tempo acaba ou quando você passa a vez.${ia ? '' : ' Sem IA ligada, ele usa o repertório de batalha do próprio jogo.'}</p>
     ${!naVez && !pensando && html`<div class="campo"><span>Tempo de cada vez sua</span><${Segmento} rotulo="Tempo da vez" valor=${segundos} aoEscolher=${setSegundos} opcoes=${[{ v: 25, t: '25 s' }, { v: 45, t: '45 s' }, { v: 60, t: '60 s' }]} /></div>`}
     ${voz.pronto === false && html`<div class="aviso-linha">Aqui o jogo não consegue transcrever sua voz (funciona no Chrome). Dá pra rimar em voz alta no seu tempo, mas o Robô responde sem saber o que você disse.</div>`}
-    ${naVez
+    ${abrindoVez
+      ? html`<div class="voz"><p class="no-ar-linha grande abrindo"><i></i> Abrindo o microfone…</p><p class="ouvindo quebra">O tempo só começa a contar depois do bip.</p></div>`
+      : naVez
       ? html`<div class="voz">
-          <p class="no-ar-linha"><i></i> Sua vez: ${Math.ceil(resto / 1000)} s · ${voz.parcial || (voz.ouvindo ? 'solta o verso' : 'rimando')}</p>
+          <p class="no-ar-linha"><i></i> ${fechandoVerso ? 'Tempo! Fecha o verso' : `Sua vez: ${Math.ceil(resto / 1000)} s`} · ${rabo(voz.parcial, 30) || (voz.noAr ? 'solta o verso' : 'rimando')}</p>
           <button type="button" class="btn papel passar-botao passar-pro-robo" onClick=${passarProRobo}>Passar pro Robô <small>ou espere o tempo acabar</small></button>
         </div>`
       : html`<button type="button" class="btn rosa mic-botao" aria-pressed="false" disabled=${pensando} onClick=${comecarVez}><${Icone} n="mic" /> ${pensando ? 'O Robô tá vindo…' : troca.length ? 'Minha vez de novo' : 'Começar minha vez'}</button>`}
@@ -292,6 +331,7 @@ function RoboMC({ beat }) {
       <button type="button" class="btn fantasma" onClick=${alternarBeat}><${Icone} n=${comBeat ? 'parar' : 'tocar'} /> ${comBeat ? 'Desligar o beat' : 'Ligar o beat'}</button>
       ${(verso || troca.length > 0) && html`<button type="button" class="btn fantasma" onClick=${zerar}>Zerar a batalha</button>`}
     </div>
+    ${comBeat && html`<${VolumeDoBeat} />`}
     ${troca.length > 0 && html`<div class="caderno" style="max-height:none;gap:10px">
       ${troca.map((t, i) => html`<div key=${i}>
         <span class="rotulo">${t.quem === 'eu' ? 'Você' : 'Robô MC'}</span>
@@ -374,6 +414,7 @@ export function TreinoTela() {
       ${cfg.modo === 'palavras' && html`<div class="campo"><span>Dicas de rima na tela</span><${Segmento} rotulo="Dicas" valor=${cfg.dicas} aoEscolher=${(v) => muda({ dicas: v })} opcoes=${[{ v: true, t: 'Com dicas' }, { v: false, t: 'Sem cola' }]} /></div>`}
       <div class="campo"><span>Beat</span><${Segmento} rotulo="Beat" valor=${cfg.beat} aoEscolher=${(v) => muda({ beat: v })} opcoes=${LISTA_DE_BEATS.map((b) => ({ v: b.id, t: `${b.nome} · ${b.bpm}` }))} /></div>
       <div class="linha-botoes"><${MinhaMusica} /></div>
+      <${VolumeDoBeat} />
       <${LinkDoBeat} beat=${cfg.beat} aoEscolher=${(id) => muda({ beat: id })} />
       <button type="button" class="btn grande" onClick=${comecar}><${Icone} n="tocar" /> ${fase === 'fim' ? 'Treinar de novo' : 'Soltar o beat'}</button>
     </section>

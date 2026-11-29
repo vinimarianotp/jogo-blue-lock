@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Motor, DUR, ordemDoRound, montarChave, proximaLutaDaChave, registrarVencedor, chaveVez, chaveRound, vezAtual, nomeDaFase } from '../site/js/motor.js';
+import { Motor, DUR, FECHO, ordemDoRound, montarChave, proximaLutaDaChave, registrarVencedor, chaveVez, chaveRound, vezAtual, nomeDaFase } from '../site/js/motor.js';
 
 function cena({ fmt = 1, md = 3, seg = 30, mcs = 2, jurados = 1 } = {}) {
   let agora = 1000;
@@ -275,4 +275,30 @@ test('por padrão quem decide o round é o Jurado IA, mesmo contra a maioria dos
   passa(DUR.votoMin + 50);
   assert.equal(m.e.bat.hist[1][5], 'votos');
   assert.equal(m.e.bat.hist[1][0], 'A');
+});
+
+test('o fim do verso ainda vale um instante depois do gongo (o texto da voz chega atrasado)', () => {
+  const { m, passa } = cena({ seg: 30 });
+  m.desejoTime('m0', 'A'); m.desejoTime('m1', 'B');
+  m.iniciarBatalha();
+  passa(DUR.intro);
+  const b0 = m.e.bat;
+  const v = vezAtual(b0, m.e.cfg);
+  const k = chaveVez(b0);
+  const i = v.time === 'A' ? 0 : 1;
+  const outro = v.pid === 'm0' ? 'm1' : 'm0';
+  m.linhas(v.pid, k, [[1, 'um'], [2, 'dois']]);
+  assert.equal(m.e.bat.ri[i], 1);
+  passa(30000); // gongo: troca de MC
+  assert.equal(m.e.bat.et, 'pausa');
+  // o verso que já estava saindo da boca chega 1 s depois e entra na conta de quem rimou
+  passa(1000);
+  assert.equal(m.linhas(v.pid, k, [[1, 'um'], [2, 'dois'], [3, 'tres']]), true);
+  assert.equal(m.e.bat.ri[i], 2);
+  // o adversário não consegue escrever na vez que fechou
+  assert.equal(m.linhas(outro, k, [[9, 'x'], [10, 'y']]), false);
+  // passou do tempo de fecho: não entra mais
+  passa(FECHO);
+  assert.equal(m.linhas(v.pid, k, [[1, 'um'], [2, 'dois'], [3, 'tres'], [4, 'quatro']]), false);
+  assert.equal(m.e.bat.ri[i], 2);
 });

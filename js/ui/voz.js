@@ -2,8 +2,52 @@
 // fala, a plataforma devolve o texto (nunca o som). Não existe campo de digitar.
 import { html, useState, useEffect, useRef, Icone, avisar } from './base.js';
 import { usar } from '../plataforma.js';
+import { nivelRima, limpar } from '../rima.js';
 
-/** Quebra um trecho ditado em versos (nas pausas que o ditado marca com pontuação). */
+const MAX_PALAVRAS = 12; // um verso de batalha raramente passa disso
+const MIN_PALAVRAS = 4;
+const pesa = (p) => limpar(p).length >= 3; // "de", "que", "e" não fecham verso
+
+/**
+ * Fala comprida sem pontuação (o reconhecimento de voz do navegador não pontua, e quem rima sem respirar
+ * manda vários versos de uma vez): quebra em versos procurando onde a rima fecha. Nada é cortado fora.
+ */
+function quebrarPorRima(texto) {
+  const palavras = texto.split(' ').filter(Boolean);
+  if (palavras.length < 2 * MIN_PALAVRAS) return [texto];
+  const linhas = [];
+  let ini = 0;
+  let alvo = '';
+  while (palavras.length - ini >= 2 * MIN_PALAVRAS) {
+    const de = ini + MIN_PALAVRAS - 1;
+    const ate = Math.min(ini + MAX_PALAVRAS - 1, palavras.length - MIN_PALAVRAS - 1);
+    let corte = -1;
+    // 1º: fecha onde rima com o fim do verso anterior
+    if (alvo) for (let e = de; e <= ate && corte < 0; e++) if (pesa(palavras[e]) && nivelRima(palavras[e], alvo) >= 1) corte = e;
+    // 2º: fecha numa palavra que vai rimar com outra logo adiante (o par do verso seguinte)
+    for (let e = de; e <= ate && corte < 0; e++) {
+      if (!pesa(palavras[e])) continue;
+      for (let f = e + MIN_PALAVRAS; f <= Math.min(e + MAX_PALAVRAS, palavras.length - 1); f++) {
+        if (pesa(palavras[f]) && nivelRima(palavras[e], palavras[f]) >= 1) {
+          corte = e;
+          break;
+        }
+      }
+    }
+    // sem rima à vista: se o que sobrou cabe num verso, fica inteiro; senão, verso de tamanho médio
+    if (corte < 0) {
+      if (palavras.length - ini <= MAX_PALAVRAS) break;
+      corte = Math.min(ini + 7, ate);
+    }
+    linhas.push(palavras.slice(ini, corte + 1).join(' '));
+    alvo = palavras[corte];
+    ini = corte + 1;
+  }
+  if (ini < palavras.length) linhas.push(palavras.slice(ini).join(' '));
+  return linhas;
+}
+
+/** Quebra um trecho ditado em versos: nas pausas que o ditado marca com pontuação e, sem pontuação, onde a rima fecha. */
 export function emVersos(texto) {
   const pedacos = String(texto || '')
     .replace(/\s+/g, ' ')
@@ -12,73 +56,121 @@ export function emVersos(texto) {
     .filter(Boolean);
   const versos = [];
   let atual = '';
+  const fechar = () => {
+    if (atual) for (const l of quebrarPorRima(atual)) versos.push(l.slice(0, 100));
+    atual = '';
+  };
   for (const p of pedacos) {
     atual = atual ? `${atual}, ${p}` : p;
     // verso muito curto gruda no próximo; muito longo fecha
-    if (atual.split(' ').length >= 4 || atual.length > 60) {
-      versos.push(atual.slice(0, 100));
-      atual = '';
-    }
+    if (atual.split(' ').length >= 4 || atual.length > 60) fechar();
   }
-  if (atual) versos.push(atual.slice(0, 100));
+  fechar();
   return versos;
 }
 
+/** O fim do que está sendo dito agora (o começo já passou: quem olha a tela quer ver a última palavra). */
+export const rabo = (texto, n = 46) => {
+  const t = String(texto || '').trim();
+  return t.length > n ? '…' + t.slice(-n).replace(/^\S*\s/, '') : t;
+};
+
 /**
  * Liga o microfone. aoVerso(texto) recebe cada verso pronto; aoParcial(texto) o palpite ao vivo.
- * Devolve { pronto: null (ainda abrindo) | false (não tem aqui) | true, ouvindo, parcial, alternar }.
+ * Devolve { pronto: null (ainda carregando) | false (não tem aqui) | true, estado, ouvindo, abrindo, noAr,
+ * parcial, alternar, abrir, parar }.
+ *
+ * Dois cuidados que fazem diferença na rima:
+ * - o microfone leva um instante pra abrir depois do toque: "abrindo" e "noAr" são coisas diferentes;
+ * - o texto chega atrasado: ao parar, o que ainda estava saindo da boca é entregue como verso, não jogado fora.
  */
-export function useVoz({ aoVerso, aoParcial }) {
+export function useVoz({ aoVerso, aoParcial, ligado = true }) {
   const [ditado, setDitado] = useState(undefined);
-  const [ouvindo, setOuvindo] = useState(false);
+  const [estado, setEstado] = useState('idle');
   const [parcial, setParcial] = useState('');
   const cb = useRef({});
   cb.current = { aoVerso, aoParcial };
+  const ref = useRef({ ditado: null, solto: '', limpar: [] });
   useEffect(() => {
+    if (!ligado) return undefined; // quem só assiste não pede microfone nenhum
     let vivo = true;
-    let limpar = [];
+    const r = ref.current;
+    const entregar = (texto) => {
+      for (const v of emVersos(texto)) cb.current.aoVerso && cb.current.aoVerso(v);
+    };
     usar('dictation').then((d) => {
       if (!vivo) return;
+      r.ditado = d || null;
       setDitado(d);
       if (!d) return;
-      limpar = [
+      r.limpar = [
         d.onPartial((e) => {
           const t = e.text || '';
+          r.solto = t;
           setParcial(t);
           if (cb.current.aoParcial) cb.current.aoParcial(t);
         }),
         d.onFinal((e) => {
+          r.solto = '';
           setParcial('');
-          for (const v of emVersos(e.text)) cb.current.aoVerso && cb.current.aoVerso(v);
+          entregar(e.text);
         }),
-        d.onState((e) => setOuvindo(e.state === 'listening' || e.state === 'starting')),
+        d.onState((e) => {
+          // fechou com um pedaço ainda sem virar verso: ele vale (era o fim da rima)
+          if (e.state === 'idle' && r.solto) {
+            const t = r.solto;
+            r.solto = '';
+            setParcial('');
+            entregar(t);
+          }
+          setEstado(e.state);
+        }),
       ];
     });
     return () => {
       vivo = false;
-      for (const f of limpar) f();
+      const soltar = () => {
+        for (const f of r.limpar) f();
+        r.limpar = [];
+      };
+      // ao sair da tela fecha o microfone, mas espera as últimas palavras chegarem antes de largar a escuta
+      if (r.ditado && r.ditado.active()) {
+        r.ditado.stop().catch(() => {});
+        setTimeout(soltar, 3200);
+      } else soltar();
     };
-  }, []);
-  // ao sair da tela (acabou a vez), fecha o microfone
-  useEffect(() => () => {
-    if (ditado && ditado.active()) ditado.stop().catch(() => {});
-  }, [ditado]);
-  const alternar = () => {
-    if (!ditado) return;
-    if (ouvindo) {
-      ditado.stop().catch(() => {});
-      return;
-    }
-    // precisa nascer do toque da pessoa, sem esperar nada antes
-    ditado.start({ language: 'pt-BR' }).catch((e) => {
-      const codigo = e && e.code;
-      if (codigo === 'unavailable') ditado.start().catch(() => avisar('O microfone não abriu neste aparelho.'));
-      else if (codigo === 'not_granted') avisar('O microfone está bloqueado pra esta página. Libere nas permissões.');
-      else if (codigo !== 'stopped' && codigo !== 'dismissed') avisar('O microfone não abriu. Toque de novo.');
-    });
+  }, [ligado]);
+  const avisarErro = (e) => {
+    const codigo = e && e.code;
+    if (codigo === 'not_granted') avisar('O microfone está bloqueado pra esta página. Libere nas permissões.');
+    else if (codigo !== 'stopped' && codigo !== 'dismissed') avisar('O microfone não abriu. Toque de novo.');
   };
-  const parar = () => (ditado && ditado.active() ? ditado.stop().catch(() => {}) : Promise.resolve());
-  return { pronto: ditado === undefined ? null : !!ditado, ouvindo, parcial, alternar, parar };
+  /** Abre o microfone. Com { quieto: true } não reclama se não abrir (tentativa sem toque da pessoa). */
+  const abrir = (opcoes) => {
+    const d = ref.current.ditado;
+    if (!d) return Promise.resolve(false);
+    if (d.active() && estado !== 'finishing') return Promise.resolve(true);
+    const quieto = !!(opcoes && opcoes.quieto);
+    // precisa nascer do toque da pessoa, sem esperar nada antes
+    return d.start({ language: 'pt-BR' }).then(
+      () => true,
+      (e) => {
+        if (e && e.code === 'unavailable') return d.start().then(() => true, (e2) => (quieto || avisar('O microfone não abriu neste aparelho.'), false));
+        if (!quieto) avisarErro(e);
+        return false;
+      },
+    );
+  };
+  const parar = () => {
+    const d = ref.current.ditado;
+    return d && d.active() ? d.stop().catch(() => {}) : Promise.resolve();
+  };
+  const ouvindo = estado === 'listening' || estado === 'starting';
+  const alternar = () => {
+    if (ouvindo) parar();
+    else abrir();
+  };
+  return { pronto: ditado === undefined ? null : !!ditado, estado, ouvindo, abrindo: estado === 'starting', noAr: estado === 'listening', fechando: estado === 'finishing', parcial, alternar, abrir, parar };
 }
 
 /**
@@ -101,40 +193,59 @@ function PassarAVez({ aoPassar }) {
   return html`<button type="button" class=${'btn pequeno passar-botao ' + (armado ? 'rosa' : 'fantasma')} onClick=${tocar}>${armado ? 'Toque de novo pra passar (perde ponto)' : 'Passar a vez'}</button>`;
 }
 
-/** O botão grandão de falar, com o que o jogo está ouvindo logo embaixo. */
-export function BotaoDeVoz({ voz, dica, aoPassar, mic }) {
+/**
+ * O botão grandão de falar, com o que o jogo está ouvindo logo embaixo.
+ * espera = texto de quem ainda vai rimar ("sua vez em 3 s"): o microfone abre antes pra não perder a primeira palavra.
+ */
+export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera }) {
   // mic = { abrir(), aberto } quando o aparelho tem microfone de verdade (site): a voz vai ao vivo pra sala
   const tocar = () => {
     voz.alternar(); // o ditado tem que nascer direto do toque
     if (mic) mic.abrir();
   };
-  if (voz.pronto === null) return html`<p class="dica-acao">Abrindo o microfone…</p>`;
+  if (voz.pronto === null) return html`<p class="dica-acao">Carregando o microfone…</p>`;
   if (voz.pronto === false && mic) {
     // sem legenda automática neste navegador, mas a voz vai ao vivo
     return html`<div class="voz">
       ${mic.aberto
-        ? html`<p class="no-ar-linha grande"><i></i> No ar: a sala está te ouvindo</p>${aoPassar && html`<${PassarAVez} aoPassar=${aoPassar} />`}`
-        : html`<button type="button" class="btn mic-botao" onClick=${() => mic.abrir()}><${Icone} n="mic" /> Toque e rime</button>`}
+        ? html`<p class="no-ar-linha grande"><i></i> ${espera ? 'Microfone aberto · ' + espera : 'No ar: a sala está te ouvindo'}</p>${aoPassar && !espera && html`<${PassarAVez} aoPassar=${aoPassar} />`}`
+        : html`<button type="button" class="btn mic-botao" onClick=${() => mic.abrir()}><${Icone} n="mic" /> ${espera ? 'Abrir o microfone' : 'Toque e rime'}</button>`}
       <p class="ouvindo">Este navegador não faz legenda: a galera te ouve, mas o jogo não conta as rimas. No Chrome conta.</p>
     </div>`;
   }
   if (voz.pronto === false) {
+    if (espera) return html`<p class="dica-acao">${espera}</p>`;
     return html`<div class="voz">
       <div class="aviso-linha">Aqui o microfone do jogo não abre. Ele funciona no Chrome do computador ou do Android, logado no Claude. No modo mesmo aparelho dá pra rimar ao vivo, com os jurados votando.</div>
       ${aoPassar && html`<button type="button" class="btn fantasma passar-botao" onClick=${aoPassar}>Passar a vez (perde ponto)</button>`}
     </div>`;
   }
-  // Na batalha o microfone não pausa: no ar, o botão vira "passar a vez".
-  if (aoPassar && voz.ouvindo) {
+  // o toque já foi, mas o microfone ainda não está ouvindo: avisa, pra pessoa não queimar a primeira palavra
+  if (voz.abrindo) {
     return html`<div class="voz">
-      <p class="no-ar-linha grande"><i></i> No ar: ${voz.parcial || 'solta o verso'}</p>
+      <p class="no-ar-linha grande abrindo"><i></i> Abrindo o microfone…</p>
+    </div>`;
+  }
+  // Quem vai rimar agora abre o microfone antes: quando a vez começar, ele já está ouvindo.
+  if (espera) {
+    return html`<div class="voz">
+      ${voz.noAr
+        ? html`<p class="no-ar-linha grande pronto"><i></i> Microfone aberto · ${espera}</p>`
+        : html`<button type="button" class="btn mic-botao" aria-pressed="false" onClick=${tocar}><${Icone} n="mic" /> Abrir o microfone</button>
+            <p class="ouvindo quebra">${espera}. Abre agora pra não perder a primeira palavra.</p>`}
+    </div>`;
+  }
+  // Na batalha o microfone não pausa: no ar, o botão vira "passar a vez".
+  if (aoPassar && voz.noAr) {
+    return html`<div class="voz">
+      <p class="no-ar-linha grande"><i></i> No ar: ${rabo(voz.parcial) || 'solta o verso'}</p>
       <${PassarAVez} aoPassar=${aoPassar} />
     </div>`;
   }
   return html`<div class="voz">
-    <button type="button" class=${'btn mic-botao' + (voz.ouvindo ? ' no-ar' : '')} aria-pressed=${String(voz.ouvindo)} onClick=${tocar}>
-      <${Icone} n="mic" /> ${voz.ouvindo ? 'No ar · pausar' : 'Toque e rime'}
+    <button type="button" class=${'btn mic-botao' + (voz.noAr ? ' no-ar' : '')} aria-pressed=${String(voz.noAr)} onClick=${tocar}>
+      <${Icone} n="mic" /> ${voz.noAr ? 'No ar · pausar' : 'Toque e rime'}
     </button>
-    <p class="ouvindo" aria-live="off">${voz.ouvindo ? voz.parcial || 'Ouvindo… solta o verso' : dica || 'O jogo só escuta depois do seu toque.'}</p>
+    <p class="ouvindo" aria-live="off">${voz.noAr ? rabo(voz.parcial, 70) || 'Ouvindo… solta o verso' : dica || 'O jogo só escuta depois do seu toque.'}</p>
   </div>`;
 }

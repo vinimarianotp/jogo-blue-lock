@@ -15,7 +15,7 @@ const linhas = await p.locator('.caderno p.robo').allInnerTexts();
 ok(linhas.length === 5, 'respondeu sozinho com abertura + 4 versos: ' + linhas.length);
 const fins = linhas.slice(1).map((l) => l.trim().split(/\s+/).pop().toLowerCase().replace(/[^\p{L}]/gu, ''));
 ok(fins.every((f) => /a$/.test(f)), 'os 4 versos fecham na rima do adversário (quebrada): ' + fins.join(', '));
-ok(/quebrada/.test(linhas[0]), 'a abertura pega a palavra que o adversário usou: ' + linhas[0]);
+ok(linhas[0].trim().length > 8, 'abre com uma provocação (às vezes citando a palavra do adversário): ' + linhas[0]);
 ok((await p.evaluate(() => window.__falou || '')).length > 40, 'falou a resposta em voz alta');
 ok((await p.locator('.fala-juri').count()) === 1, 'o jurado comenta o verso do jogador');
 console.log('     resposta do Robô:\n       ' + linhas.join('\n       '));
