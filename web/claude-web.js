@@ -1145,7 +1145,15 @@
       let interino = '';
       // No computador a lista traz os fechados e, no fim, os palpites (às vezes dois): junto todos os que
       // ainda não fecharam. No Android os "fechados de mentira" ficam pra trás na lista: só olho do que mudou em diante.
-      const de = android ? (ev.resultIndex >= 0 ? ev.resultIndex : Math.max(0, res.length - 1)) : 0;
+      const de = 0;
+      // depois de um corte (cut): as primeiras `s.pular` palavras do que ainda vai fechar já foram entregues ou descartadas
+      const semCortadas = (texto, gasta) => {
+        if (!s.pular) return texto;
+        const w = texto.split(' ').filter(Boolean);
+        const tira = Math.min(s.pular, w.length);
+        if (gasta) s.pular -= tira;
+        return w.slice(tira).join(' ');
+      };
       for (let i = de; i < res.length; i++) {
         const alt = res[i] && res[i][0];
         if (!alt || s.fechados.has(i)) continue;
@@ -1155,7 +1163,8 @@
           continue;
         }
         s.fechados.add(i); // cada resultado fechado sai uma vez só
-        t = t.replace(/\s+/g, ' ').trim();
+        t = semCortadas(t.replace(/\s+/g, ' ').trim(), true);
+        if (!t) continue;
         if (android) {
           const antes = s.dito;
           if (antes && t.toLowerCase().startsWith(antes.toLowerCase())) {
@@ -1170,7 +1179,35 @@
         curtas = 0;
       }
       for (const t of finais) mandarFinal(t);
-      mandarParcial(interino.replace(/\s+/g, ' ').trim());
+      mandarParcial(semCortadas(interino.replace(/\s+/g, ' ').trim(), false));
+    }
+
+    /**
+     * (só nesta ponte) Corta AGORA o que o microfone está ouvindo, sem fechar o microfone. No bate-volta a vez troca
+     * de MC na hora: o que estava no ar é de quem acabou de rimar (keep: sai como verso já) ou é ruído de antes da
+     * minha vez (keep = false: joga fora). O que vier depois é fala nova.
+     */
+    function cut(opc) {
+      const s = sessao;
+      if (!s || estado !== 'listening') return false;
+      const keep = !opc || opc.keep !== false;
+      contar('corte', keep ? 'guarda' : 'descarta');
+      if (movel) {
+        if (keep) fecharPendente(s, false);
+        else {
+          clearTimeout(s.pausa);
+          s.pausa = null;
+          s.dito = s.hipotese || '';
+          mandarParcial('');
+        }
+        return true;
+      }
+      const t = parcial;
+      if (!t) return true;
+      s.pular = (s.pular || 0) + t.split(' ').filter(Boolean).length;
+      mandarParcial('');
+      if (keep) mandarFinal(t);
+      return true;
     }
 
     function aoFim(s) {
@@ -1223,7 +1260,7 @@
 
     function abrirSessao(auto) {
       const r = new (classeDeDitado())();
-      const s = { r, fechados: new Set(), dito: '', hipotese: '', pausa: null, comecou: 0, erro: '', auto: !!auto };
+      const s = { r, fechados: new Set(), dito: '', hipotese: '', pausa: null, pular: 0, comecou: 0, erro: '', auto: !!auto };
       r.lang = lingua;
       r.continuous = true;
       r.interimResults = true;
@@ -1374,6 +1411,13 @@
       active: () => estado !== 'idle',
       onPartial: (cb) => ouvir(ouv.parcial, cb),
       onFinal: (cb) => ouvir(ouv.final, cb),
+      cut: (opc) => {
+        try {
+          return cut(opc);
+        } catch {
+          return false;
+        }
+      },
       // (só nesta ponte) o reconhecedor tropeçou e vai tentar de novo: { code: 'audio_capture' | 'network' | 'short_sessions' | ... }
       onTrouble: (cb) => ouvir(ouv.problema, cb),
       onState(cb) {

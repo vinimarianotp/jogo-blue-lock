@@ -10,18 +10,22 @@ import { PontosTela } from './ui/pontos.js';
 import { DicionarioTela } from './ui/dicionario.js';
 import { TreinoTela } from './ui/treino.js';
 import { MicTela, dataDaVersao } from './ui/mic.js';
+import { ClipesTela, ClipeDoLink } from './ui/clipe.js';
 import { VERSAO } from './versao.js';
 import { destravarAudio, carregarSons, volumes } from './audio.js';
 import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js';
 import { randomAvatar, encodeAvatar } from './avatar.js';
 
 const lerRota = () => {
-  const h = location.hash.replace(/^#/, '').toLowerCase();
+  // link de clipe: o que vem depois de "clipe=" é o clipe inteiro (maiúscula e minúscula importam)
+  const cru = location.hash.replace(/^#/, '');
+  if (cru.startsWith('clipe=')) return { tela: 'clipe', dados: cru.slice(6) };
+  const h = cru.toLowerCase();
   if (h.startsWith('sala-')) {
     const codigo = h.slice(5);
     return CODIGO_OK.test(codigo) ? { tela: 'sala', codigo } : { tela: 'inicio' };
   }
-  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo', 'mic'].includes(h) ? h : 'inicio' };
+  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo', 'mic', 'clipes'].includes(h) ? h : 'inicio' };
 };
 
 // ------------------------------------------------------------------ início
@@ -185,6 +189,7 @@ function Gaveta({ rota, sala, aoFechar }) {
       ${item('treino', 'alvo', 'Treino')}
       ${item('skin', 'camisa', 'Sua skin')}
       ${item('pontos', 'trofeu', 'Pontos')}
+      ${item('clipes', 'tocar', 'Clipes')}
       <hr />
       <div class="volumes">
         <label for="vol-beat">Beat ${Math.round(p.vol.beat * 100)}%</label><input id="vol-beat" type="range" min="0" max="2" step="0.05" value=${p.vol.beat} onInput=${vol('beat')} />
@@ -346,6 +351,8 @@ function App() {
   else if (rota.tela === 'robo') tela = robo ? html`<${RoboTela} sala=${robo} />` : null;
   else if (rota.tela === 'treino') tela = html`<${TreinoTela} />`;
   else if (rota.tela === 'mic') tela = html`<${MicTela} />`;
+  else if (rota.tela === 'clipes') tela = html`<${ClipesTela} />`;
+  else if (rota.tela === 'clipe') tela = html`<${ClipeDoLink} key=${rota.dados} dados=${rota.dados} />`;
   else if (rota.tela === 'skin') tela = html`<${SkinTela} aoMudarPerfil=${mudouPerfil} />`;
   else if (rota.tela === 'pontos') tela = html`<${PontosTela} />`;
   else if (rota.tela === 'rimas') tela = html`<${DicionarioTela} />`;

@@ -23,7 +23,7 @@ await p.waitForSelector('.voto-ia em', { timeout: 10000 });
 await foto('4b-voto-com-ia');
 await p.locator('.voto-cartas .btn').first().click({ timeout: 1500 }).catch(() => {}); // a IA pode decidir antes do toque
 await p.waitForSelector('text=vai pra', { timeout: 12000 });
-console.log(/decisão do Jurado IA/i.test(await p.locator('.letreiro').innerText()) ? '  ok  round decidido pelo Jurado IA, com o motivo na tela' : 'FALHOU a IA não decidiu o round');
+console.log(/Jurado IA/i.test(await p.locator('.letreiro').innerText()) ? '  ok  round decidido pelo Jurado IA, com o motivo na tela' : 'FALHOU a IA não decidiu o round');
 await p.waitForTimeout(600);
 await foto('5-resultado');
 // rounds seguintes corridos (quem decide é a IA; sem verso, vale o toque dos jurados), até a batalha acabar

@@ -1516,6 +1516,24 @@ h3 {
   mask-image: linear-gradient(180deg, transparent 0, #000 30%);
 }
 
+/* bate-volta: o que o outro acabou de dizer fica em cima, apagado, e a resposta vem embaixo */
+.letreiro .verso.antes {
+  font-size: clamp(14px, 3.6vw, 19px);
+  font-weight: 600;
+  opacity: 0.6;
+}
+
+.letreiro .verso.antes.a { color: var(--ciano); }
+.letreiro .verso.antes.b { color: var(--rosa); }
+
+/* o jurado explicando por que levou */
+.chamada-etapa p.porque {
+  font: 600 clamp(13.5px, 3.5vw, 16.5px) / 1.35 var(--f-texto);
+  max-width: 560px;
+  color: var(--papel, #f6f1e7);
+  text-wrap: balance;
+}
+
 .letreiro.cheio {
   padding-top: 8px;
   background: rgba(8, 6, 12, 0.6);
@@ -2013,6 +2031,46 @@ h3 svg {
 .no-ar-linha.pronto i {
   background: var(--ciano);
 }
+
+/* clipe da batalha: tela cheia, vídeo em pé */
+.clipe-tela {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #050408;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.clipe-tela canvas {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  display: block;
+  cursor: pointer;
+}
+
+.clipe-botoes {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: #08060c;
+  border-top: 2px solid #231d30;
+}
+
+.clipe-cartao h2 small {
+  color: var(--giz);
+}
+
+.clipe-cartao h2 .a { color: var(--ciano); }
+.clipe-cartao h2 .b { color: var(--rosa); }
 
 .faixa-versao {
   display: flex;

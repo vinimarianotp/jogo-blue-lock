@@ -1,7 +1,7 @@
 // ui/efeitos.js — plateia, confete e o destaque da palavra que rimou.
-import { html, useEffect, useRef, useMemo } from './base.js?v=f0873e63';
-import { avatarSVG, randomAvatar } from '../avatar.js?v=f0873e63';
-import { mapaSVG } from '../mapas.js?v=f0873e63';
+import { html, useEffect, useRef, useMemo } from './base.js?v=6d47569a';
+import { avatarSVG, randomAvatar } from '../avatar.js?v=6d47569a';
+import { mapaSVG } from '../mapas.js?v=6d47569a';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapar = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);

@@ -1,7 +1,7 @@
 // ui/base.js — peças pequenas que todas as telas usam.
-import { h, html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from '../vendor/preact-htm.js?v=f0873e63';
-import { avatarSVG } from '../avatar.js?v=f0873e63';
-import { perfil } from '../perfil.js?v=f0873e63';
+import { h, html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from '../vendor/preact-htm.js?v=6d47569a';
+import { avatarSVG } from '../avatar.js?v=6d47569a';
+import { perfil } from '../perfil.js?v=6d47569a';
 
 export { h, html, render, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect };
 

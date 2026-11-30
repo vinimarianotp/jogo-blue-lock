@@ -197,6 +197,20 @@ function tocarGravado(id) {
   });
 }
 
+/**
+ * Pro clipe: o áudio do beat, pronto pra tocar e gravar. É a sua música, se tiver uma carregada neste aparelho;
+ * senão o instrumental do jogo (beat por link do YouTube não dá pra gravar: entra o boom bap no lugar).
+ * -> { ctx, buf, laco (s), ganho, meu } | null
+ */
+export async function bufferDoBeat(id) {
+  const c = contexto();
+  if (!c) return null;
+  if (faixa) return { ctx: c, buf: faixa, laco: faixa.duration, ganho: reforco(faixa), meu: true };
+  const gid = BEATS_GRAVADOS[id] ? id : 'boombap';
+  const buf = await prepararBeat(gid);
+  return buf ? { ctx: c, buf, laco: Math.min(buf.duration, BEATS_GRAVADOS[gid].laco), ganho: reforco(buf), meu: false } : null;
+}
+
 /** Quando a pessoa mexe no volume, o beat que está tocando acompanha. */
 export function acertarVolume() {
   if (ganhoGravado) ganhoGravado.gain.value = volumeDoBeat() * (ganhoGravado.reforco || 1);

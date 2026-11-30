@@ -174,16 +174,75 @@ test('camp completo pelo motor', () => {
   assert.ok(JSON.stringify(m.e).length < 1500, 'estado cabe folgado na presença: ' + JSON.stringify(m.e).length);
 });
 
-test('bate-volta de 25 s: cada MC vai duas vezes por round', () => {
-  const { m } = cena({ seg: 25 });
+test('bate-volta: três idas pra cada, uma colada na outra (sem pausa), e devolver cedo não custa ponto', () => {
+  const { m, passa } = cena({ seg: 25 });
   assert.equal(m.configurar({ bv: true }), true);
   m.desejoTime('m0', 'A'); m.desejoTime('m1', 'B');
   m.iniciarBatalha();
   const o = ordemDoRound(m.e.bat, m.e.cfg);
-  assert.equal(o.length, 4);
-  assert.deepEqual(o.map((x) => x[2]), [25000, 25000, 25000, 25000]);
+  assert.equal(o.length, 6);
+  assert.deepEqual(o.map((x) => x[2]), [25000, 25000, 25000, 25000, 25000, 25000]);
   assert.notEqual(o[0][0], o[1][0]);
   assert.equal(o[0][0], o[2][0]);
+  passa(DUR.intro);
+  assert.equal(m.e.bat.et, 'vez');
+  const k0 = chaveVez(m.e.bat);
+  const v0 = vezAtual(m.e.bat, m.e.cfg);
+  // devolveu cedo: a vez do outro começa NA HORA (não tem etapa de pausa), sem pena e sem tempo extra
+  const pts = JSON.stringify(m.e.pts);
+  passa(3000);
+  assert.equal(m.passar(v0.pid, k0), true);
+  assert.equal(m.e.bat.et, 'vez');
+  assert.equal(m.e.bat.i, 1);
+  assert.notEqual(vezAtual(m.e.bat, m.e.cfg).pid, v0.pid);
+  assert.equal(JSON.stringify(m.e.pts), pts, 'não perde ponto no pódio');
+  assert.equal(m.e.bat.ps, undefined, 'não aparece como "passou a vez"');
+  assert.equal(m.e.bat.fim - (1000 + DUR.intro + 3000), 25000, 'a ida seguinte tem o tempo normal, sem bônus');
+  // o tempo acabando também troca direto
+  passa(25000);
+  assert.equal(m.e.bat.et, 'vez');
+  assert.equal(m.e.bat.i, 2);
+  // o verso que chega atrasado de quem acabou de rimar ainda entra, mesmo com o outro já rimando
+  const k1 = `${m.e.bat.id}.1.1`;
+  assert.equal(m.linhas(vezAtual({ ...m.e.bat, i: 1 }, m.e.cfg).pid, k1, [[1, 'um'], [2, 'dois']]), true);
+});
+
+test('nota: quem respondeu de verdade e rimou ganha bônus; resposta sem rima não ganha', () => {
+  const { m, passa } = cena({ seg: 30, jurados: 0 });
+  m.desejoTime('m0', 'A'); m.desejoTime('m1', 'B');
+  m.iniciarBatalha();
+  passa(DUR.intro);
+  const k0 = chaveVez(m.e.bat);
+  m.iaInicio(k0);
+  m.iaNota(k0, { flow: 6, rima: 8, auto: true, resposta: -1 });
+  const c0 = m.e.bat.jz[m.e.bat.jz.length - 1];
+  assert.equal(c0[2], 70, 'abriu o round: sem bônus');
+  assert.equal(c0[10], -1);
+  passa(30000); // gongo: troca de MC
+  passa(DUR.pausa); // segunda vez começa
+  assert.equal(m.e.bat.et, 'vez');
+  const k1 = chaveVez(m.e.bat);
+  m.iaInicio(k1);
+  m.iaNota(k1, { flow: 6, rima: 8, auto: true, resposta: 10 });
+  const c1 = m.e.bat.jz[m.e.bat.jz.length - 1];
+  assert.equal(c1[2], 85, 'respondeu na lata e na rima: +1,5');
+  assert.equal(c1[11], 15);
+  // resposta sem rima não leva bônus
+  const { m: m2, passa: passa2 } = cena({ seg: 30 });
+  m2.desejoTime('m0', 'A'); m2.desejoTime('m1', 'B');
+  m2.iniciarBatalha();
+  passa2(DUR.intro);
+  const q = chaveVez(m2.e.bat);
+  m2.iaInicio(q);
+  m2.iaNota(q, { flow: 6, rima: 0, auto: true, resposta: 10 });
+  assert.equal(m2.e.bat.jz[0][11], 0);
+  // os critérios somados vão pro histórico do round, pra explicar a decisão
+  passa(30000);
+  passa(DUR.votoSemJuri + 100);
+  const h = m.e.bat.hist[0];
+  assert.equal(h[8].length, 2);
+  assert.equal(h[8][0][0] + h[8][1][0], 2, 'duas vezes julgadas');
+  assert.equal(h[8][0][7] + h[8][1][7], 15, 'o bônus aparece na conta');
 });
 
 test('sem jurado, o Jurado IA decide, e a votação espera a nota chegar', () => {

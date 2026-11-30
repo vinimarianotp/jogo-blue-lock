@@ -1,9 +1,9 @@
 // musica.js — o beat que toca: os do jogo (sintetizados) ou uma música que a
 // pessoa escolhe do próprio aparelho. A música escolhida toca só neste aparelho
 // (a página não consegue tocar link do YouTube/Spotify nem mandar áudio pros outros).
-import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=f0873e63';
-import { BEATS_GRAVADOS } from './beats-gravados.js?v=f0873e63';
-import { medirBpmDoAudio } from './bpm.js?v=f0873e63';
+import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=6d47569a';
+import { BEATS_GRAVADOS } from './beats-gravados.js?v=6d47569a';
+import { medirBpmDoAudio } from './bpm.js?v=6d47569a';
 
 let ctx = null;
 let faixa = null; // AudioBuffer da música escolhida
@@ -195,6 +195,20 @@ function tocarGravado(id) {
     fonteGravada.connect(ganhoGravado).connect(saida());
     fonteGravada.start();
   });
+}
+
+/**
+ * Pro clipe: o áudio do beat, pronto pra tocar e gravar. É a sua música, se tiver uma carregada neste aparelho;
+ * senão o instrumental do jogo (beat por link do YouTube não dá pra gravar: entra o boom bap no lugar).
+ * -> { ctx, buf, laco (s), ganho, meu } | null
+ */
+export async function bufferDoBeat(id) {
+  const c = contexto();
+  if (!c) return null;
+  if (faixa) return { ctx: c, buf: faixa, laco: faixa.duration, ganho: reforco(faixa), meu: true };
+  const gid = BEATS_GRAVADOS[id] ? id : 'boombap';
+  const buf = await prepararBeat(gid);
+  return buf ? { ctx: c, buf, laco: Math.min(buf.duration, BEATS_GRAVADOS[gid].laco), ganho: reforco(buf), meu: false } : null;
 }
 
 /** Quando a pessoa mexe no volume, o beat que está tocando acompanha. */

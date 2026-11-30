@@ -19,6 +19,8 @@ export const DUR = {
 export const FORMATOS = [1, 2, 3];
 export const TEMPOS = [25, 30, 45, 60];
 export const PENA_PASSAR = { rima: 2, podio: 1 }; // o que perde quem passa a vez antes do tempo
+export const IDAS_NO_BATE_VOLTA = 3;
+export const BONUS_DE_RESPOSTA = 15; // décimos: até +1,5 na nota de quem respondeu de verdade, e na rima
 export const FECHO = 3500; // depois do gongo, o verso que o MC já estava soltando ainda vale por esse tempo
 export const IA_ESPERA = 20000; // quanto a votação segura esperando a nota do Jurado IA
 
@@ -50,9 +52,9 @@ export function ordemDoRound(bat, cfg) {
   const n = Math.max(bat.A.length, bat.B.length);
   const ms = cfg.seg * 1000;
   const ordem = [];
-  // Round de desempate no 1x1 vira bate-volta: duas idas mais curtas pra cada.
+  // Bate-volta (1x1): três idas pra cada, uma colada na outra. O tempo é só o teto de cada ida.
   if (n === 1 && cfg.bv) {
-    for (let k = 0; k < 2; k++) ordem.push([ini, bat[ini][0], ms], [outro, bat[outro][0], ms]);
+    for (let k = 0; k < IDAS_NO_BATE_VOLTA; k++) ordem.push([ini, bat[ini][0], ms], [outro, bat[outro][0], ms]);
     return ordem;
   }
   if (n === 1 && cfg.md === 3 && bat.rd === 3) {
@@ -67,6 +69,13 @@ export function ordemDoRound(bat, cfg) {
     if (bat[outro][k]) ordem.push([outro, bat[outro][k], ms]);
   }
   return ordem;
+}
+
+/** Este round é bate-volta? (rimou, o outro já devolve: sem pausa, sem contagem e sem perder ponto por devolver cedo) */
+export function ehBateVolta(bat, cfg) {
+  if (!bat || !cfg) return false;
+  const n = Math.max(bat.A.length, bat.B.length);
+  return n === 1 && (!!cfg.bv || (cfg.md === 3 && bat.rd === 3));
 }
 
 export const chaveRound = (bat) => `${bat.id}.${bat.rd}`;
@@ -313,6 +322,7 @@ export class Motor {
         fim: this.agora() + DUR.intro,
         ri: [0, 0],
         ia: [0, 0], // soma das notas do Jurado IA no round (em décimos)
+        ag: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]], // soma dos critérios do round por lado (ver iaNota)
         jz: [], // últimos vereditos da IA: [time, pid, nota, flow, rima, punchline, fatality, comentário]
         pe: 0, // avaliações da IA ainda chegando
         dv: null, // decisão do Jurado IA pro round: [time, motivo]
@@ -357,6 +367,8 @@ export class Motor {
     if (!bat || bat.et !== 'vez' || k !== chaveVez(bat)) return false;
     const vez = vezAtual(bat, this.e.cfg);
     if (!vez || vez.pid !== pid) return false;
+    // No bate-volta, devolver cedo é o jogo: não custa ponto nem dá tempo extra.
+    if (ehBateVolta(bat, this.e.cfg)) return this._avancar();
     // Passar a vez custa caro: -2 de rima no round, -1 no pódio, e o resto do tempo vai pro próximo.
     const resto = Math.max(0, bat.fim - this.agora());
     this._mudar((s) => {
@@ -406,9 +418,12 @@ export class Motor {
           // o reconhecimento de voz chega atrasado: o fim do verso desta vez ainda entra por alguns segundos
           if (ordem[bat.i]) this._fecho = { k: chaveVez(bat), time: ordem[bat.i][0], pid: ordem[bat.i][1], ate: agora + FECHO };
           if (bat.i < ordem.length - 1) {
-            bat.et = 'pausa';
-            bat.i += 1;
-            bat.fim = agora + DUR.pausa;
+            if (ehBateVolta(bat, cfg)) abrirVez(bat.i + 1); // bate-volta: o outro já devolve, sem pausa nem contagem
+            else {
+              bat.et = 'pausa';
+              bat.i += 1;
+              bat.fim = agora + DUR.pausa;
+            }
           } else abrirVoto();
           break;
         case 'pausa':
@@ -428,6 +443,7 @@ export class Motor {
             bat.i = 0;
             bat.ri = [0, 0];
             bat.ia = [0, 0];
+            bat.ag = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]];
             bat.dv = null;
             bat.vt = {};
             bat.et = 'intro';
@@ -474,7 +490,9 @@ export class Motor {
     }
     bat.ws[IDX[venc]] += 1;
     // histórico do round: [quem levou, votos A, votos B, rimas A, rimas B, como decidiu, nota IA de A, nota IA de B]
-    bat.hist.push([venc, vA, vB, bat.ri[0], bat.ri[1], como, ia[0], ia[1]]);
+    // ... e, pra explicar a decisão no fim: os critérios somados de cada lado e a frase do Jurado IA (se teve)
+    const ag = (bat.ag || []).map((g) => (g || []).map((x) => Math.round(x * 10) / 10));
+    bat.hist.push([venc, vA, vB, bat.ri[0], bat.ri[1], como, ia[0], ia[1], ag, bat.dv && bat.dv[1] ? bat.dv[1] : '']);
     bat.et = 'resultado';
     bat.fim = this.agora() + DUR.resultado;
     if (bat.ws[IDX[venc]] >= roundsParaVencer(s.cfg)) {
@@ -532,7 +550,15 @@ export class Motor {
     }
     if (!novo) return false;
     const textos = [...reg.mapa.keys()].sort((a, b) => a - b).map((q) => reg.mapa.get(q));
-    const pontos = this.analisar(textos).pontos | 0;
+    // Bate-volta: devolver na rima em que o outro fechou é rima também. O último verso da ida anterior entra
+    // como apoio (um verso sozinho não pontua, então o que sair a mais é a rima da resposta).
+    let apoio = '';
+    if (ehBateVolta(bat, this.e.cfg)) {
+      const partes = k.split('.');
+      const antes = this._linhas.get(`${partes[0]}.${partes[1]}.${Number(partes[2]) - 1}`);
+      if (antes && antes.mapa.size) apoio = antes.mapa.get(Math.max(...antes.mapa.keys()));
+    }
+    const pontos = this.analisar(apoio ? [apoio, ...textos] : textos).pontos | 0;
     const delta = pontos - reg.creditado;
     if (delta <= 0) return false;
     reg.creditado = pontos;
@@ -574,14 +600,31 @@ export class Motor {
     const punch = n(d.punchline);
     const fatal = n(d.fatality);
     const auto = !!d.auto; // jurado automático: só flow e rima (sem IA não dá pra julgar punchline nem fatality)
-    const nota = Math.round((auto ? flow * 0.5 + rima * 0.5 : flow * 0.3 + rima * 0.25 + punch * 0.3 + fatal * 0.15) * 10); // em décimos
+    const base = Math.round((auto ? flow * 0.5 + rima * 0.5 : flow * 0.3 + rima * 0.25 + punch * 0.3 + fatal * 0.15) * 10); // em décimos
+    // Resposta: quem devolveu de verdade o que o adversário disse, E rimou bem, ganha mais (só rimar o assunto dele sem rima não vale).
+    const resp = d.resposta >= 0 ? n(d.resposta) : -1; // -1 = não tinha o que responder (abriu o round)
+    const bonus = resp >= 0 ? Math.round((resp / 10) * BONUS_DE_RESPOSTA * Math.min(1, rima / 6)) : 0;
+    const nota = Math.min(100, base + bonus);
     return this._mudar((s) => {
       const bat = s.bat;
       bat.ia = bat.ia || [0, 0];
       bat.ia[IDX[vez.time]] += nota;
       const rt = d.ritmo || {};
       // ficha: [time, pid, nota, flow, rima, punchline, fatality, comentário, encaixe no beat (-1 = sem medida), pausas]
-      bat.jz = [...(bat.jz || []), [vez.time, vez.pid, nota, flow, rima, auto ? -1 : punch, auto ? -1 : fatal, String(d.comentario || '').replace(/\s+/g, ' ').slice(0, 110), rt.encaixe >= 0 ? Math.round(rt.encaixe) : -1, rt.pausas >= 0 ? rt.pausas | 0 : -1]].slice(-2);
+      bat.jz = [...(bat.jz || []), [vez.time, vez.pid, nota, flow, rima, auto ? -1 : punch, auto ? -1 : fatal, String(d.comentario || '').replace(/\s+/g, ' ').slice(0, 110), rt.encaixe >= 0 ? Math.round(rt.encaixe) : -1, rt.pausas >= 0 ? rt.pausas | 0 : -1, resp >= 0 ? Math.round(resp * 10) / 10 : -1, bonus]].slice(-2);
+      // soma do round por lado, pro jurado explicar a decisão: [vezes, flow, rima, punchline, fatality, resposta, vezes com resposta, bônus]
+      bat.ag = bat.ag || [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]];
+      const g = bat.ag[IDX[vez.time]];
+      g[0] += 1;
+      g[1] += flow;
+      g[2] += rima;
+      g[3] += auto ? 0 : punch;
+      g[4] += auto ? 0 : fatal;
+      if (resp >= 0) {
+        g[5] += resp;
+        g[6] += 1;
+      }
+      g[7] += bonus;
       bat.pe = this._iaPend ? this._iaPend.size : 0;
     });
   }

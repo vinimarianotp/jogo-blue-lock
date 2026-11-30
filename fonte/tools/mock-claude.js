@@ -125,9 +125,10 @@
   window.__mic = () => dit.estado;
   window.__ditar = (texto) => {
     if (dit.estado !== 'listening') return false;
-    for (const cb of dit.parcial) cb({ text: texto.slice(0, 12) });
+    const inteiro = (solto ? solto + ' ' : '') + texto; // o que estava no ar fecha junto com a fala nova
+    for (const cb of dit.parcial) cb({ text: inteiro.slice(0, 12) });
     solto = '';
-    for (const cb of dit.final) cb({ text: ' ' + texto });
+    for (const cb of dit.final) cb({ text: ' ' + inteiro });
     return true;
   };
   // fala que ainda está saindo da boca: só vira verso quando o microfone fecha

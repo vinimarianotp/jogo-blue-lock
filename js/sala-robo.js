@@ -2,11 +2,11 @@
 // É a sala de "mesmo aparelho" com dois MCs: você e o Robô. O Robô joga a vez dele sozinho (responde ao que
 // você rimou, fala em voz alta e os versos entram no placar como os de qualquer MC), ninguém vota na mão:
 // quem dá a nota e decide é o jurado do jogo (a IA quando tem; senão o jurado automático).
-import { SalaLocal } from './sala.js?v=f0873e63';
-import { chaveVez } from './motor.js?v=f0873e63';
-import { usar } from './plataforma.js?v=f0873e63';
-import { vezDoRobo, pedidoDoRobo } from './robo.js?v=f0873e63';
-import { AVATAR_DO_ROBO } from './avatar.js?v=f0873e63';
+import { SalaLocal } from './sala.js?v=6d47569a';
+import { chaveVez } from './motor.js?v=6d47569a';
+import { usar } from './plataforma.js?v=6d47569a';
+import { vezDoRobo, pedidoDoRobo } from './robo.js?v=6d47569a';
+import { AVATAR_DO_ROBO } from './avatar.js?v=6d47569a';
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 

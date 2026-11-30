@@ -9,17 +9,19 @@
 //
 // As duas têm a mesma cara pra interface: estado, jogadores, ações e eventos.
 
-import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js?v=f0873e63';
-import { analisarVersos } from './rima.js?v=f0873e63';
-import { usar, idAleatorio, bytesJson } from './plataforma.js?v=f0873e63';
-import { anotar } from './diario.js?v=f0873e63';
-import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe } from './juri.js?v=f0873e63';
-import { aoBater } from './audio.js?v=f0873e63';
-import { vozDisponivel, criarVozAoVivo } from './aovivo.js?v=f0873e63';
-import { bpmDoBeat } from './musica.js?v=f0873e63';
+import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, ehBateVolta, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js?v=6d47569a';
+import { analisarVersos } from './rima.js?v=6d47569a';
+import { usar, idAleatorio, bytesJson } from './plataforma.js?v=6d47569a';
+import { anotar } from './diario.js?v=6d47569a';
+import { mapaDaBatalha } from './mapas.js?v=6d47569a';
+import { porQueGanhou } from './juri.js?v=6d47569a';
+import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe, medirResposta } from './juri.js?v=6d47569a';
+import { aoBater } from './audio.js?v=6d47569a';
+import { vozDisponivel, criarVozAoVivo } from './aovivo.js?v=6d47569a';
+import { bpmDoBeat } from './musica.js?v=6d47569a';
 
 export const LIMITE_DA_SALA = 20; // no máximo 20 pessoas por sala (rimando, julgando ou assistindo)
-import { criarMedidorDeRitmo } from './ritmo.js?v=f0873e63';
+import { criarMedidorDeRitmo } from './ritmo.js?v=6d47569a';
 
 /** No site (fora do Claude) dá pra usar o microfone de verdade: voz ao vivo e medida do beat. */
 const noSite = () => !!(window.claude && window.claude.web);
@@ -100,6 +102,35 @@ class Base {
     return vez ? vez.pid : '';
   }
 
+  /** O lugar desta batalha: sorteado (ninguém escolhe), igual pra sala toda, e muda a cada batalha. */
+  mapa() {
+    const semente = this.codigo || (this._semente = this._semente || Math.random().toString(36).slice(2));
+    return mapaDaBatalha(semente, Number(String((this.bat && this.bat.id) || '').replace(/\D/g, '')) || 0);
+  }
+
+  /** A batalha anotada, pronta pra virar clipe: quem rimou o quê, as notas e quem levou (ver clipe.js). */
+  registro() {
+    const b = this.bat;
+    const e = this.estado;
+    if (!b || !e || !b.venc) return null;
+    const nome = (t) => b['n' + t] || b[t].map((pid) => this.jogador(pid).nome).join(' & ');
+    const lado = (t) => [String(nome(t)).slice(0, 20), this.jogador(b[t][0]).avatar || ''];
+    return {
+      v: 1,
+      q: Date.now(),
+      m: this.mapa().id,
+      b: String(e.cfg.beat || ''),
+      p: Math.round(bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0),
+      bv: e.cfg.bv ? 1 : 0,
+      A: lado('A'),
+      B: lado('B'),
+      i: (this._todas || []).map((f) => [Number(f.k.split('.')[1]) || 1, f.time, this.jogador(f.pid).nome, this.jogador(f.pid).avatar || '', f.versos.slice(0, 24)]),
+      r: b.hist.map((h) => [h[0], h[6] || 0, h[7] || 0, porQueGanhou(h, nome('A'), nome('B'))]),
+      w: b.venc,
+      s: [b.ws[0], b.ws[1]],
+    };
+  }
+
   /** O microfone deste aparelho serve pra esse MC? (no mesmo aparelho, serve pra todos) */
   _ehMeu(pid) {
     return !!pid && (this.local || pid === this.pid);
@@ -108,7 +139,19 @@ class Base {
   /** Vou rimar agora: dá pra já abrir o microfone e não perder a primeira palavra. */
   souOProximo() {
     const b = this.bat;
-    return !!b && (b.et === 'intro' || b.et === 'pausa') && this._ehMeu(this.proximoMC());
+    if (!b) return false;
+    if (b.et === 'intro' || b.et === 'pausa') return this._ehMeu(this.proximoMC());
+    // bate-volta: não tem pausa entre as idas, então quem devolve em seguida já fica de microfone pronto
+    if (b.et === 'vez' && this.bateVolta() && !this.minhaVez()) {
+      const o = ordemDoRound(b, this.estado.cfg)[b.i + 1];
+      return !!o && this._ehMeu(o[1]);
+    }
+    return false;
+  }
+
+  /** O round de agora é bate-volta (rimou, o outro já devolve)? */
+  bateVolta() {
+    return !!this.estado && ehBateVolta(this.bat, this.estado.cfg);
   }
 
   /** Minha vez acabou agora há pouco: o microfone ainda fica aberto um instante pra eu fechar o verso. */
@@ -117,13 +160,54 @@ class Base {
     return !!f && this._ehMeu(f.pid) && Date.now() - f.fim <= ms;
   }
 
-  /** Chave da vez em que um verso meu ainda entra: a que está rolando ou a que acabou de fechar. */
-  _chaveDoVerso() {
-    if (this.minhaVez()) return chaveVez(this.bat);
+  /**
+   * De quem é o verso que o microfone acabou de entregar: { k, pid } ou null.
+   * Quase sempre é da vez que está rolando. Mas o texto chega atrasado: logo depois do gongo, o que entra ainda
+   * é da vez que acabou. No bate-volta isso importa muito (o outro já está rimando):
+   * - a tela manda fechar na hora o que estava no ar (fecharNaVoz) -> é da vez que acabou;
+   * - sem esse recurso, se o MC estava no meio de uma frase no gongo, a primeira que fechar é da vez que acabou.
+   */
+  _donoDoVerso() {
     const f = this._fechando;
     const b = this.bat;
-    if (f && b && this._ehMeu(f.pid) && Date.now() <= f.ate && (b.et === 'pausa' || b.et === 'voto') && f.k.startsWith(`${b.id}.${b.rd}.`)) return f.k;
-    return '';
+    if (!b) return null;
+    const minha = this.minhaVez();
+    const fecho = f && this._ehMeu(f.pid) && Date.now() <= f.ate && (b.et === 'pausa' || b.et === 'voto' || b.et === 'vez') && f.k.startsWith(`${b.id}.${b.rd}.`);
+    if (fecho && (this._doAnterior || !minha || (f.falando && !f.entregou))) {
+      if (minha && !this._doAnterior && !f.marcado) {
+        f.marcado = true;
+        setTimeout(() => {
+          f.entregou = true; // tudo que veio junto nessa frase já foi; a próxima é da vez nova
+        }, 0);
+      }
+      return { k: f.k, pid: f.pid };
+    }
+    if (!minha) return null;
+    const vez = this.vez();
+    return vez ? { k: chaveVez(b), pid: this.local ? vez.pid : this.pid } : null;
+  }
+
+  /** A tela fecha agora, como verso, o que o microfone estava ouvindo: isso pertence à vez que acabou. */
+  fecharNaVoz(cortar) {
+    const f = this._fechando;
+    this._doAnterior = true;
+    let feito = false;
+    try {
+      feito = !!cortar();
+    } finally {
+      this._doAnterior = false;
+    }
+    if (feito && f) f.entregou = true;
+    return feito;
+  }
+
+  /** Número do próximo verso de uma vez (cada vez tem a sua contagem, porque verso atrasado entra fora de ordem). */
+  _proximoSeq(k) {
+    this._seqs = this._seqs || new Map();
+    const n = (this._seqs.get(k) || 0) + 1;
+    this._seqs.set(k, n);
+    if (this._seqs.size > 40) this._seqs.delete(this._seqs.keys().next().value);
+    return n;
   }
 
   /** ms que faltam pra etapa atual acabar (0 quando não há relógio correndo). */
@@ -155,13 +239,17 @@ class Base {
       this._meuParcial = '';
       this._fechando = { k: reg.k, pid: reg.pid, fim: Date.now(), ate: Date.now() + FECHO, fala, falando, n0: fala.versos.length };
       (this._falas = this._falas || []).push(fala);
+      (this._todas = this._todas || []).push(fala); // a batalha inteira, pro clipe
       this._julgar(reg, fala);
     }
     if (b && b.et === 'intro') this._falas = [];
+    if (b && b.et === 'intro' && b.rd === 1) this._todas = [];
     if (b && b.et === 'voto') this._decidirRound(chaveRound(b));
     if (b && b.et === 'vez') {
       const k = chaveVez(b);
       if (k !== this.versosK) {
+        const mesmoRound = this.versosK && this.versosK.split('.').slice(0, 2).join('.') === k.split('.').slice(0, 2).join('.');
+        this.versosAntes = mesmoRound ? { k: this.versosK, lista: this.versos } : null;
         this.versosK = k;
         this.versos = [];
         this.rascunho = '';
@@ -311,14 +399,21 @@ class Base {
       m.iaFalhou(reg.k);
       return;
     }
+    // o que o adversário disse logo antes, neste round: é o que dá pra responder
+    const todas = this._falas || [];
+    const ate = todas.indexOf(fala);
+    const anterior = (ate >= 0 ? todas.slice(0, ate) : todas).filter((x) => x.time !== reg.time && x.versos.length).pop();
+    const anteriores = anterior ? anterior.versos.slice(-8) : [];
+    const respostaMedida = anteriores.length ? medirResposta({ versos, anteriores }).resposta : -1;
     const ia = versos.length && !this.iaFora ? await usar('sample') : null;
     if (ia && this.motor === m) {
       const bpm = bpmDoBeat(e.cfg.beat) || e.cfg.bpm || 0;
       const rival = bat[reg.time === 'A' ? 'B' : 'A'].map((pid) => this.jogador(pid).nome).join(' e ');
       try {
-        const r = await ia.json(montarPedido({ versos, medidas, bpm, segundos, mc: this.jogador(reg.pid).nome, adversario: rival, ritmo }));
+        const r = await ia.json(montarPedido({ versos, medidas, bpm, segundos, mc: this.jogador(reg.pid).nome, adversario: rival, ritmo, anteriores }));
         if (r && typeof r === 'object' && Number.isFinite(Number(r.flow))) {
-          if (this.motor === m) m.iaNota(reg.k, { ...r, ritmo });
+          const resposta = !anteriores.length ? -1 : Number.isFinite(Number(r.resposta)) ? Number(r.resposta) : respostaMedida;
+          if (this.motor === m) m.iaNota(reg.k, { ...r, resposta, ritmo });
           return;
         }
       } catch (err) {
@@ -327,22 +422,27 @@ class Base {
       }
     }
     // sem IA (ou ela falhou): o jurado automático do jogo dá a nota com o que foi medido
-    if (this.motor === m) m.iaNota(reg.k, { ...notaAutomatica({ versos, medidas, ritmo }), auto: true, ritmo });
+    if (this.motor === m) m.iaNota(reg.k, { ...notaAutomatica({ versos, medidas, ritmo, anteriores }), auto: true, ritmo });
   }
 
   /** Registra um verso novo da vez e descobre se ele rimou. */
-  _novoVerso(pid, seq, texto) {
-    if (this.versos.some((v) => v.seq === seq)) return;
-    this.versos.push({ pid, seq, texto, rima: null });
-    this.versos.sort((a, b) => a.seq - b.seq);
+  _novoVerso(pid, seq, texto, k = this.versosK) {
+    // o verso entra na lista da vez dele: a que está rolando ou a que acabou de fechar (verso atrasado)
+    const lista = k === this.versosK ? this.versos : this.versosAntes && this.versosAntes.k === k ? this.versosAntes.lista : null;
+    if (!lista || lista.some((v) => v.seq === seq)) return;
+    lista.push({ pid, seq, texto, rima: null, em: Date.now() });
+    lista.sort((a, b) => a.seq - b.seq);
     const f = this._fechando;
-    if (f && f.k === this.versosK && f.pid === pid) f.fala.versos = this.versos.map((v) => v.texto);
-    const analise = analisarVersos(this.versos.map((v) => v.texto));
-    for (const v of this.versos) v.rima = null;
-    for (const r of analise.rimas) if (this.versos[r.linha]) this.versos[r.linha].rima = r;
-    const idx = this.versos.findIndex((v) => v.seq === seq);
-    const rima = this.versos[idx] ? this.versos[idx].rima : null;
-    this._evento({ tipo: 'verso', pid, texto, rima, combo: analise.combo, pontos: analise.pontos });
+    if (f && f.k === k && f.pid === pid) f.fala.versos = lista.map((v) => v.texto);
+    // bate-volta: a resposta que fecha na rima do último verso do outro também acende
+    const apoio = k === this.versosK && this.bateVolta() && this.versosAntes && this.versosAntes.lista.length ? this.versosAntes.lista[this.versosAntes.lista.length - 1].texto : '';
+    const analise = analisarVersos(apoio ? [apoio, ...lista.map((v) => v.texto)] : lista.map((v) => v.texto));
+    if (apoio) analise.rimas = analise.rimas.filter((r) => r.linha >= 1).map((r) => ({ ...r, linha: r.linha - 1 }));
+    for (const v of lista) v.rima = null;
+    for (const r of analise.rimas) if (lista[r.linha]) lista[r.linha].rima = r;
+    const idx = lista.findIndex((v) => v.seq === seq);
+    const rima = lista[idx] ? lista[idx].rima : null;
+    this._evento({ tipo: 'verso', pid, texto, rima, combo: analise.combo, pontos: analise.pontos, k, atrasado: k !== this.versosK });
   }
 }
 
@@ -683,7 +783,7 @@ export class SalaOnline extends Base {
     const vez = this.vez();
     const k = bat && bat.et === 'vez' ? chaveVez(bat) : '';
     // quem acabou de rimar ainda pode estar fechando o verso (o texto chega atrasado)
-    const f = this._fechando && Date.now() <= this._fechando.ate + 1500 && this._fechando.k === this.versosK ? this._fechando : null;
+    const f = this._fechando && Date.now() <= this._fechando.ate + 1500 && (this._fechando.k === this.versosK || (this.versosAntes && this.versosAntes.k === this._fechando.k)) ? this._fechando : null;
     let rascunho = '';
     for (const j of lista) {
       if (j.eu) continue;
@@ -691,22 +791,22 @@ export class SalaOnline extends Base {
       let v = this._visto.get(j.pid);
       const novo = !v;
       if (novo) this._visto.set(j.pid, (v = { lnK: '', lnSeq: 0, rxN: 0 }));
-      const kDele = vez && j.pid === vez.pid && k ? k : f && j.pid === f.pid && !k ? f.k : '';
-      if (kDele) {
-        if (Array.isArray(pr.ln) && pr.ln[0] === kDele && Array.isArray(pr.ln[1])) {
-          if (v.lnK !== kDele) {
-            v.lnK = kDele;
-            v.lnSeq = 0;
-          }
-          for (const par of pr.ln[1]) {
-            if (Array.isArray(par) && par[0] > v.lnSeq && typeof par[1] === 'string') {
-              v.lnSeq = par[0];
-              this._novoVerso(j.pid, par[0], par[1].slice(0, MAX_LINHA));
-            }
+      // os versos dele valem pra vez que está rolando (se é ele quem rima) ou pra que acabou de fechar (atrasado)
+      const kDele = vez && j.pid === vez.pid && k ? k : '';
+      const kTarde = f && j.pid === f.pid ? f.k : '';
+      const kLn = Array.isArray(pr.ln) && Array.isArray(pr.ln[1]) ? pr.ln[0] : '';
+      if (kLn && (kLn === kDele || kLn === kTarde)) {
+        v.vistos = v.vistos || {};
+        for (const par of pr.ln[1]) {
+          if (Array.isArray(par) && par[0] > (v.vistos[kLn] || 0) && typeof par[1] === 'string') {
+            v.vistos[kLn] = par[0];
+            this._novoVerso(j.pid, par[0], par[1].slice(0, MAX_LINHA), kLn);
           }
         }
-        if (kDele === k && Array.isArray(pr.dg) && pr.dg[0] === k) rascunho = String(pr.dg[1] || '').slice(0, MAX_LINHA);
+        const chaves = Object.keys(v.vistos);
+        if (chaves.length > 12) delete v.vistos[chaves[0]];
       }
+      if (kDele && Array.isArray(pr.dg) && pr.dg[0] === k) rascunho = String(pr.dg[1] || '').slice(0, MAX_LINHA);
       // recado da mesa: só entra na tela de quem está julgando esta batalha
       if (Array.isArray(pr.ch) && this.souJurado()) {
         for (const par of pr.ch) {
@@ -776,15 +876,15 @@ export class SalaOnline extends Base {
 
   mandarLinha(texto) {
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINHA);
-    const k = limpo ? this._chaveDoVerso() : '';
-    if (!k) return false;
+    const dono = limpo ? this._donoDoVerso() : null;
+    if (!dono) return false;
+    const k = dono.k;
     if (this._lnK !== k) {
       this._lnK = k;
       this._linhas = [];
       this._linhaEm = new Map();
-      this._seq = 0;
     }
-    this._seq += 1;
+    this._seq = this._proximoSeq(k);
     this._linhas.push([this._seq, limpo]);
     // Uma fala comprida vira vários versos no mesmo instante: os que acabaram de sair (5 s) continuam na
     // presença até o dono da sala ver, mesmo passando do limite normal; só o tamanho total tem teto.
@@ -797,7 +897,7 @@ export class SalaOnline extends Base {
     this._linhas = lista;
     this._meuParcial = '';
     this._set({ ln: [k, this._linhas], dg: [k, ''] });
-    this._novoVerso(this.pid, this._seq, limpo);
+    this._novoVerso(this.pid, this._seq, limpo, k);
     this._recalcular();
     return true;
   }
@@ -995,19 +1095,13 @@ export class SalaLocal extends Base {
 
   mandarLinha(texto) {
     const limpo = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINHA);
-    const k = limpo ? this._chaveDoVerso() : '';
-    if (!k) return false;
     // na vez é de quem está rimando; logo depois do gongo ainda é de quem acabou de rimar
-    const dono = this.minhaVez() ? this.vez() : this._fechando;
+    const dono = limpo ? this._donoDoVerso() : null;
     if (!dono) return false;
-    if (this._lnK !== k) {
-      this._lnK = k;
-      this._seq = 0;
-    }
-    this._seq += 1;
+    const seq = this._proximoSeq(dono.k);
     this._meuParcial = '';
-    this._novoVerso(dono.pid, this._seq, limpo);
-    this.motor.linhas(dono.pid, k, [[this._seq, limpo]]);
+    this._novoVerso(dono.pid, seq, limpo, dono.k);
+    this.motor.linhas(dono.pid, dono.k, [[seq, limpo]]);
     return true;
   }
 

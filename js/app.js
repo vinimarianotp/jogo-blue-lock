@@ -1,27 +1,31 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=f0873e63';
-import { perfil, nivelDe, PAPEIS } from './perfil.js?v=f0873e63';
-import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=f0873e63';
-import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=f0873e63';
-import { SalaRobo } from './sala-robo.js?v=f0873e63';
-import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=f0873e63';
-import { SkinTela } from './ui/skin.js?v=f0873e63';
-import { PontosTela } from './ui/pontos.js?v=f0873e63';
-import { DicionarioTela } from './ui/dicionario.js?v=f0873e63';
-import { TreinoTela } from './ui/treino.js?v=f0873e63';
-import { MicTela, dataDaVersao } from './ui/mic.js?v=f0873e63';
-import { VERSAO } from './versao.js?v=f0873e63';
-import { destravarAudio, carregarSons, volumes } from './audio.js?v=f0873e63';
-import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=f0873e63';
-import { randomAvatar, encodeAvatar } from './avatar.js?v=f0873e63';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=6d47569a';
+import { perfil, nivelDe, PAPEIS } from './perfil.js?v=6d47569a';
+import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=6d47569a';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=6d47569a';
+import { SalaRobo } from './sala-robo.js?v=6d47569a';
+import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=6d47569a';
+import { SkinTela } from './ui/skin.js?v=6d47569a';
+import { PontosTela } from './ui/pontos.js?v=6d47569a';
+import { DicionarioTela } from './ui/dicionario.js?v=6d47569a';
+import { TreinoTela } from './ui/treino.js?v=6d47569a';
+import { MicTela, dataDaVersao } from './ui/mic.js?v=6d47569a';
+import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=6d47569a';
+import { VERSAO } from './versao.js?v=6d47569a';
+import { destravarAudio, carregarSons, volumes } from './audio.js?v=6d47569a';
+import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=6d47569a';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=6d47569a';
 
 const lerRota = () => {
-  const h = location.hash.replace(/^#/, '').toLowerCase();
+  // link de clipe: o que vem depois de "clipe=" é o clipe inteiro (maiúscula e minúscula importam)
+  const cru = location.hash.replace(/^#/, '');
+  if (cru.startsWith('clipe=')) return { tela: 'clipe', dados: cru.slice(6) };
+  const h = cru.toLowerCase();
   if (h.startsWith('sala-')) {
     const codigo = h.slice(5);
     return CODIGO_OK.test(codigo) ? { tela: 'sala', codigo } : { tela: 'inicio' };
   }
-  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo', 'mic'].includes(h) ? h : 'inicio' };
+  return { tela: ['treino', 'skin', 'pontos', 'rimas', 'local', 'robo', 'mic', 'clipes'].includes(h) ? h : 'inicio' };
 };
 
 // ------------------------------------------------------------------ início
@@ -185,6 +189,7 @@ function Gaveta({ rota, sala, aoFechar }) {
       ${item('treino', 'alvo', 'Treino')}
       ${item('skin', 'camisa', 'Sua skin')}
       ${item('pontos', 'trofeu', 'Pontos')}
+      ${item('clipes', 'tocar', 'Clipes')}
       <hr />
       <div class="volumes">
         <label for="vol-beat">Beat ${Math.round(p.vol.beat * 100)}%</label><input id="vol-beat" type="range" min="0" max="2" step="0.05" value=${p.vol.beat} onInput=${vol('beat')} />
@@ -346,6 +351,8 @@ function App() {
   else if (rota.tela === 'robo') tela = robo ? html`<${RoboTela} sala=${robo} />` : null;
   else if (rota.tela === 'treino') tela = html`<${TreinoTela} />`;
   else if (rota.tela === 'mic') tela = html`<${MicTela} />`;
+  else if (rota.tela === 'clipes') tela = html`<${ClipesTela} />`;
+  else if (rota.tela === 'clipe') tela = html`<${ClipeDoLink} key=${rota.dados} dados=${rota.dados} />`;
   else if (rota.tela === 'skin') tela = html`<${SkinTela} aoMudarPerfil=${mudouPerfil} />`;
   else if (rota.tela === 'pontos') tela = html`<${PontosTela} />`;
   else if (rota.tela === 'rimas') tela = html`<${DicionarioTela} />`;
