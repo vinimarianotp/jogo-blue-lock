@@ -1,9 +1,9 @@
 // musica.js — o beat que toca: os do jogo (sintetizados) ou uma música que a
 // pessoa escolhe do próprio aparelho. A música escolhida toca só neste aparelho
 // (a página não consegue tocar link do YouTube/Spotify nem mandar áudio pros outros).
-import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=6d47569a';
-import { BEATS_GRAVADOS } from './beats-gravados.js?v=6d47569a';
-import { medirBpmDoAudio } from './bpm.js?v=6d47569a';
+import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=bd40d444';
+import { BEATS_GRAVADOS } from './beats-gravados.js?v=bd40d444';
+import { medirBpmDoAudio } from './bpm.js?v=bd40d444';
 
 let ctx = null;
 let faixa = null; // AudioBuffer da música escolhida
@@ -70,10 +70,17 @@ function contexto() {
 }
 
 /** Volume do beat: o controle vai até 200% (pra quem acha baixo, ou quando o aparelho abaixa o som ao abrir o microfone). */
+let abafado = 1; // o beat abaixa enquanto o Robô fala, pra dar pra ouvir a voz dele
 const volumeDoBeat = () => {
   const v = volumes();
-  return Math.max(0, Math.min(2, (v.geral ?? 1) * (v.beat ?? 1)));
+  return Math.max(0, Math.min(2, (v.geral ?? 1) * (v.beat ?? 1))) * abafado;
 };
+
+/** Abaixa o beat (fator < 1) ou devolve o volume normal (1). */
+export function abafarBeat(fator = 1) {
+  abafado = Math.max(0.1, Math.min(1, fator));
+  acertarVolume();
+}
 
 // Música baixa de fábrica (muito MP3 baixado vem assim) sobe até um nível de beat de verdade.
 const niveis = new WeakMap();
@@ -213,8 +220,17 @@ export async function bufferDoBeat(id) {
 
 /** Quando a pessoa mexe no volume, o beat que está tocando acompanha. */
 export function acertarVolume() {
-  if (ganhoGravado) ganhoGravado.gain.value = volumeDoBeat() * (ganhoGravado.reforco || 1);
-  if (ganho) ganho.gain.value = volumeDoBeat() * (ganho.reforco || 1);
+  // sobe e desce macio (sem estalo)
+  const macio = (g) => {
+    const alvo = volumeDoBeat() * (g.reforco || 1);
+    try {
+      g.gain.setTargetAtTime(alvo, ctx.currentTime, 0.08);
+    } catch {
+      g.gain.value = alvo;
+    }
+  };
+  if (ganhoGravado) macio(ganhoGravado);
+  if (ganho) macio(ganho);
   try {
     if (yt && ytTocando) yt.setVolume(Math.round(Math.min(1, volumeDoBeat()) * 100));
   } catch {

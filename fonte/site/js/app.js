@@ -300,7 +300,7 @@ function App() {
     if (rota.tela === 'robo' && !robo) {
       const c = guarda.ler('robo', {});
       const d = perfil.d;
-      const nova = new SalaRobo({ nome: d.nome || 'Você', avatar: d.avatar, seg: c.seg, md: c.md, nivel: c.nivel, beat: c.beat });
+      const nova = new SalaRobo({ nome: d.nome || 'Você', avatar: d.avatar, seg: c.seg, md: c.md, nivel: c.nivel, beat: c.beat, bv: !!c.bv });
       if (location.search.includes('teste')) window.__sala = nova; // gancho pros roteiros de teste
       setRobo(nova);
     } else if (rota.tela !== 'robo' && robo) {

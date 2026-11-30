@@ -1,20 +1,20 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=6d47569a';
-import { perfil, nivelDe, PAPEIS } from './perfil.js?v=6d47569a';
-import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=6d47569a';
-import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=6d47569a';
-import { SalaRobo } from './sala-robo.js?v=6d47569a';
-import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=6d47569a';
-import { SkinTela } from './ui/skin.js?v=6d47569a';
-import { PontosTela } from './ui/pontos.js?v=6d47569a';
-import { DicionarioTela } from './ui/dicionario.js?v=6d47569a';
-import { TreinoTela } from './ui/treino.js?v=6d47569a';
-import { MicTela, dataDaVersao } from './ui/mic.js?v=6d47569a';
-import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=6d47569a';
-import { VERSAO } from './versao.js?v=6d47569a';
-import { destravarAudio, carregarSons, volumes } from './audio.js?v=6d47569a';
-import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=6d47569a';
-import { randomAvatar, encodeAvatar } from './avatar.js?v=6d47569a';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=bd40d444';
+import { perfil, nivelDe, PAPEIS } from './perfil.js?v=bd40d444';
+import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=bd40d444';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=bd40d444';
+import { SalaRobo } from './sala-robo.js?v=bd40d444';
+import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=bd40d444';
+import { SkinTela } from './ui/skin.js?v=bd40d444';
+import { PontosTela } from './ui/pontos.js?v=bd40d444';
+import { DicionarioTela } from './ui/dicionario.js?v=bd40d444';
+import { TreinoTela } from './ui/treino.js?v=bd40d444';
+import { MicTela, dataDaVersao } from './ui/mic.js?v=bd40d444';
+import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=bd40d444';
+import { VERSAO } from './versao.js?v=bd40d444';
+import { destravarAudio, carregarSons, volumes } from './audio.js?v=bd40d444';
+import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=bd40d444';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=bd40d444';
 
 const lerRota = () => {
   // link de clipe: o que vem depois de "clipe=" é o clipe inteiro (maiúscula e minúscula importam)
@@ -300,7 +300,7 @@ function App() {
     if (rota.tela === 'robo' && !robo) {
       const c = guarda.ler('robo', {});
       const d = perfil.d;
-      const nova = new SalaRobo({ nome: d.nome || 'Você', avatar: d.avatar, seg: c.seg, md: c.md, nivel: c.nivel, beat: c.beat });
+      const nova = new SalaRobo({ nome: d.nome || 'Você', avatar: d.avatar, seg: c.seg, md: c.md, nivel: c.nivel, beat: c.beat, bv: !!c.bv });
       if (location.search.includes('teste')) window.__sala = nova; // gancho pros roteiros de teste
       setRobo(nova);
     } else if (rota.tela !== 'robo' && robo) {

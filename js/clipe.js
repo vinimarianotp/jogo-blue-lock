@@ -8,9 +8,14 @@
 //   montarRoteiro(reg)               -> { cenas, total (ms), batida (ms) }
 //   prepararDesenho(reg)             -> Promise<recursos>   (imagens do mapa e dos bonecos, letras carregadas)
 //   desenhar(ctx, roteiro, recursos, t)
-import { avatarSVG } from './avatar.js?v=6d47569a';
-import { mapaSVG, MAPAS } from './mapas.js?v=6d47569a';
-import { analisarVersos } from './rima.js?v=6d47569a';
+import { avatarSVG } from './avatar.js?v=bd40d444';
+import { mapaSVG, MAPAS } from './mapas.js?v=bd40d444';
+import { analisarVersos } from './rima.js?v=bd40d444';
+import { chaveDaFala } from './robo.js?v=bd40d444';
+import { DURACAO_DAS_FALAS } from './robo-falas.js?v=bd40d444';
+
+/** Linha do Robô com voz gravada: quanto dura a fala (ms), ou 0. No clipe ela toca junto com o verso. */
+const duracaoDaFala = (texto) => DURACAO_DAS_FALAS[chaveDaFala(texto)] || 0;
 
 export const LARGURA = 720;
 export const ALTURA = 1280;
@@ -134,7 +139,10 @@ export function montarRoteiro(reg) {
       const m = marca.get(ini + j);
       seguidas = m ? seguidas + 1 : 0;
       const palavras = texto.split(' ').filter(Boolean);
-      por({ tipo: 'verso', lado, nome, palavras, rima: m ? m.nivel : 0, combo: seguidas >= 2 ? seguidas + 1 : 0, d: Math.min(naBatida(650 + 200 * palavras.length, 2), batida * 6) });
+      // verso do Robô: a cena dura pelo menos o tempo da voz dele
+      const voz = duracaoDaFala(texto);
+      const d = Math.min(naBatida(650 + 200 * palavras.length, 2), batida * 6);
+      por({ tipo: 'verso', lado, nome, palavras, rima: m ? m.nivel : 0, combo: seguidas >= 2 ? seguidas + 1 : 0, fala: voz ? texto : '', d: voz ? Math.max(d, naBatida(voz + 150, 2)) : d });
     });
   }
   if (rd && reg.r[rd - 1]) por({ tipo: 'nota', rd, d: naBatida(3000, 4) });

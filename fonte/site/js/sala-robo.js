@@ -5,17 +5,19 @@
 import { SalaLocal } from './sala.js';
 import { chaveVez } from './motor.js';
 import { usar } from './plataforma.js';
-import { vezDoRobo, pedidoDoRobo } from './robo.js';
+import { vezDoRobo } from './robo.js';
+import { falarGravado, calarGravado, prepararFalas } from './robo-voz.js';
+import { abafarBeat } from './musica.js';
 import { AVATAR_DO_ROBO } from './avatar.js';
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class SalaRobo extends SalaLocal {
-  constructor({ nome, avatar, seg = 25, md = 1, nivel = 'medio', beat = 'boombap' } = {}) {
+  constructor({ nome, avatar, seg = 25, md = 1, nivel = 'medio', beat = 'boombap', bv = false } = {}) {
     super({ jogadores: [] });
     this.contraRobo = true;
     this.nivel = nivel;
-    this.motor.configurar({ fmt: 1, md, seg, beat, bv: false, ia: true, dec: 'ia' });
+    this.motor.configurar({ fmt: 1, md, seg, beat, bv: !!bv, ia: true, dec: 'ia' });
     this.euPid = this.adicionarJogador({ nome: nome || 'Você', avatar }).pid; // time A
     this.roboPid = this.adicionarJogador({ nome: 'Robô MC', avatar: AVATAR_DO_ROBO }).pid; // time B
     this._memoria = []; // o último que você rimou (o Robô responde a isso)
@@ -40,9 +42,18 @@ export class SalaRobo extends SalaLocal {
     return false;
   }
 
-  /** Você começa o primeiro round (o segundo é dele). */
+  /** Quem começa sai no cara ou coroa (o segundo round é do outro). */
   iniciarBatalha() {
-    return this.motor.iniciarBatalha({ ini: 'A' });
+    // (?inicia=a ou b fixa o lado nos roteiros de teste)
+    const fixo = typeof location !== 'undefined' ? /[?&]inicia=([ab])/i.exec(location.search) : null;
+    return this.motor.iniciarBatalha(fixo ? { ini: fixo[1].toUpperCase() } : {});
+  }
+
+  // No bate-volta não tem pausa: durante a ida do Robô o meu microfone fica fechado (senão ele escreveria a
+  // voz do Robô como se fosse verso meu) e abre no instante em que o Robô termina de falar.
+  souOProximo() {
+    if (this.vezDoRobo()) return !!this._roboAcabando;
+    return super.souOProximo();
   }
 
   /** Outra batalha, do zero, com as mesmas regras. */
@@ -102,6 +113,9 @@ export class SalaRobo extends SalaLocal {
 
   _calarRobo() {
     this._roboK = '';
+    this._roboAcabando = false;
+    calarGravado();
+    abafarBeat(1);
     if (this._fala && this._fala.stop) {
       try {
         this._fala.stop();
@@ -111,34 +125,20 @@ export class SalaRobo extends SalaLocal {
     }
   }
 
-  async _versos(meus) {
-    const ia = this.iaFora ? null : await usar('sample').catch(() => null);
-    if (ia) {
-      try {
-        const r = await Promise.race([ia(pedidoDoRobo(meus.join('\n').slice(0, 800), { nivel: this.nivel })), espera(9000).then(() => null)]);
-        const linhas = String((r && r.text) || '')
-          .split(/\n\s*JURADO:/i)[0]
-          .split('\n')
-          .map((x) => x.replace(/^[-•\d.)\s]+/, '').trim())
-          .filter(Boolean);
-        if (linhas.length >= 2) return linhas.slice(0, 8).map((l) => l.slice(0, 100));
-      } catch (e) {
-        const c = e && e.code;
-        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared') this.iaFora = true;
-      }
-    }
-    return vezDoRobo(meus, this.nivel); // sem IA (ou ela falhou): o repertório do próprio jogo
-  }
-
-  /** A vez do Robô: pensa um instante, solta verso por verso em voz alta e passa o microfone. */
+  /** A vez do Robô: pensa um instante, solta verso por verso com a voz gravada e passa o microfone. */
   async _rimar(k) {
     const vivo = () => !this._fora && this._roboK === k && this.vezDoRobo() && chaveVez(this.bat) === k;
     const acabaEm = this.bat.fim;
+    const bv = this.bateVolta();
     const meus = this._falaMinha ? this._falaMinha.versos.slice() : this._memoria;
     if (meus.length) this._memoria = meus;
-    const [linhas, fala] = await Promise.all([this._versos(meus), usar('tts').catch(() => null), espera(900)]);
+    this._roboAcabando = false;
+    // os versos saem do repertório do Robô, que tem voz gravada (assim ele tem voz em qualquer aparelho)
+    const linhas = vezDoRobo(meus, this.nivel, Math.random, { abrindo: !meus.length && this.bat.i === 0, bateVolta: bv });
+    const [, fala] = await Promise.all([prepararFalas(linhas), usar('tts').catch(() => null), espera(bv ? 350 : 800)]);
     if (!vivo()) return;
     this._fala = fala;
+    abafarBeat(0.4); // o beat abaixa pra voz dele aparecer
     let seq = 0;
     for (const linha of linhas) {
       // não começa um verso que não cabe no tempo que sobrou
@@ -147,12 +147,19 @@ export class SalaRobo extends SalaLocal {
       this._novoVerso(this.roboPid, seq, linha);
       this.motor.linhas(this.roboPid, k, [[seq, linha]]);
       this._avisar();
-      // se a voz do aparelho não responder, o verso não fica preso: segue pelo tempo de leitura
-      const falando = fala ? Promise.race([fala.speak(linha, { rate: 1.15 }).catch(() => {}), espera(Math.max(3200, linha.length * 85))]) : null;
-      await Promise.all([falando, espera(Math.max(1500, linha.length * 48))]);
-      await espera(200);
+      const gravado = await Promise.race([falarGravado(linha), espera(9000).then(() => false)]);
+      if (!gravado && vivo()) {
+        // sem gravação pra essa linha: voz do aparelho; se nem ela responder, segue pelo tempo de leitura
+        const falando = fala ? Promise.race([fala.speak(linha, { rate: 1.15 }).catch(() => {}), espera(Math.max(3200, linha.length * 85))]) : null;
+        await Promise.all([falando, espera(Math.max(1500, linha.length * 48))]);
+      }
+      await espera(bv ? 60 : 160);
     }
-    await espera(700);
-    if (vivo()) this.motor.pular(); // acabou o que tinha pra dizer: não precisa esperar o relógio
+    if (!vivo()) return;
+    abafarBeat(1);
+    this._roboAcabando = true; // acabou de falar: seu microfone já pode abrir
+    this._avisar();
+    await espera(bv ? 450 : 700);
+    if (vivo()) this.motor.pular(); // não precisa esperar o relógio
   }
 }

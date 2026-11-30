@@ -126,3 +126,20 @@ export function Cenario({ mapa, semente, agito }) {
     </div>
   </div>`;
 }
+
+/**
+ * Cara ou coroa pra ver quem começa: a moeda gira e cai no lado sorteado.
+ * lado 'A' = cara, 'B' = coroa. Enquanto `girando`, ninguém sabe ainda.
+ */
+export function Moeda({ lado, girando }) {
+  // moeda em pixel (16x16): aro, e no meio um rosto (cara) ou uma coroa
+  const P = (cor, pontos) => pontos.map(([x, y, w = 1, h = 1], i) => html`<rect key=${cor + i} x=${x} y=${y} width=${w} height=${h} fill=${cor} />`);
+  const aro = [[5, 0, 6], [3, 1, 10], [2, 2, 12], [1, 3, 14, 2], [0, 5, 16, 6], [1, 11, 14, 2], [2, 13, 12], [3, 14, 10], [5, 15, 6]];
+  const brilho = [[5, 1, 4], [3, 2, 2], [2, 3, 1, 2]];
+  const cara = [[5, 5, 2, 2], [9, 5, 2, 2], [4, 9, 1, 1], [5, 10, 6, 1], [11, 9, 1, 1]];
+  const coroa = [[3, 5, 2, 2], [7, 4, 2, 3], [11, 5, 2, 2], [3, 7, 10, 3], [3, 11, 10, 1]];
+  const face = (desenho) => html`<svg viewBox="0 0 16 16" shape-rendering="crispEdges">${P('#b8860b', aro.map(([x, y, w = 1, h = 1]) => [x, y + 0.6, w, h]))}${P('#ffd21f', aro)}${P('#fff3a8', brilho)}${P('#7a5200', desenho)}</svg>`;
+  return html`<div class=${'moeda' + (girando ? ' girando' : ' caiu')} aria-hidden="true">
+    ${girando ? face([[7, 4, 2, 5], [7, 11, 2, 1]]) : face(lado === 'A' ? cara : coroa)}
+  </div>`;
+}

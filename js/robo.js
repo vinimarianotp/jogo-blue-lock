@@ -2,7 +2,7 @@
 // na mesma rima em que o adversário fechou. (Quando tem IA disponível, o treino usa ela; isto é o plano B
 // que funciona sempre.) É batalha: xingamento e ameaça são figurados, na rima. Sem ofensa a grupos
 // (raça, orientação, religião, deficiência) e sem falar de mãe ou família.
-import { chaveRima, ultimaPalavra, nivelRima } from './rima.js?v=6d47569a';
+import { chaveRima, ultimaPalavra, nivelRima } from './rima.js?v=bd40d444';
 
 const BARRAS = `
 Cala a boca, moleque, tu rima sem direção
@@ -105,14 +105,35 @@ Tu tentou me encarar e se fodeu
 Teu flow já nasceu fraco e hoje morreu
 `.trim().split('\n');
 
+// Aberturas: na tela o Robô cita a palavra em que você fechou; na voz gravada ele diz a parte fixa (f).
 const ABERTURAS = [
-  (p) => `"${p}"? É isso que tu tem pra mim?`,
-  (p) => `Tu fechou com "${p}" e achou que tava bonito?`,
-  (p) => `Falou "${p}"... agora segura a resposta:`,
-  (p) => `"${p}"? Cala a boca e escuta:`,
-  () => 'Acabou? Então agora é a minha vez:',
-  () => 'Só isso? Vou te mostrar como se faz:',
+  { t: (p) => `"${p}"? É isso que tu tem pra mim?`, f: 'É isso que tu tem pra mim?' },
+  { t: (p) => `Tu fechou com "${p}" e achou que tava bonito?`, f: 'Tu achou que isso tava bonito?' },
+  { t: (p) => `Falou "${p}"... agora segura a resposta:`, f: 'Agora segura a resposta!' },
+  { t: (p) => `"${p}"? Cala a boca e escuta:`, f: 'Cala a boca e escuta!' },
+  { t: () => 'Acabou? Então agora é a minha vez:', f: 'Acabou? Então agora é a minha vez!' },
+  { t: () => 'Só isso? Vou te mostrar como se faz:', f: 'Só isso? Vou te mostrar como se faz!' },
 ];
+const MUDO = ['Ficou mudo? Então escuta e aprende:', 'Travou, né? Agora é comigo:', 'Cadê a rima? Deixa que eu mostro:'];
+// quando o cara ou coroa manda o Robô começar
+const ABRINDO = ['Ganhei na moeda. Então escuta e aprende:', 'Eu começo. Presta atenção, otário:', 'Deixa que eu abro essa batalha:'];
+
+/** Tudo que o Robô fala e tem voz gravada, na ordem dos arquivos: a0, a1... (aberturas) e b0, b1... (barras). */
+export const FALAS_DE_ABERTURA = [...ABERTURAS.map((a) => a.f), ...MUDO, ...ABRINDO];
+
+/** Arquivo de voz de uma linha do Robô ('a3', 'b41'...) ou '' quando a linha não é do repertório (veio da IA). */
+export function chaveDaFala(texto) {
+  const t = String(texto || '').trim();
+  const b = BARRAS.indexOf(t);
+  if (b >= 0) return 'b' + b;
+  const fixa = [...MUDO, ...ABRINDO].indexOf(t);
+  if (fixa >= 0) return 'a' + (ABERTURAS.length + fixa);
+  for (let i = 0; i < ABERTURAS.length; i++) {
+    const [antes, depois] = ABERTURAS[i].t('\u0000').split('\u0000');
+    if (depois === undefined ? t === antes : t.startsWith(antes) && t.endsWith(depois) && t.length >= antes.length + depois.length) return 'a' + i;
+  }
+  return '';
+}
 
 let indice = null; // família de rima (toante) -> barras
 function familias() {
@@ -142,7 +163,7 @@ function escolher(lista, quantas, rand) {
  * Resposta do Robô pra vez do adversário. versos: string[] do MC.
  * -> { abertura, linhas: [4 barras que rimam entre si], naRima: true se respondeu na rima dele }
  */
-export function respostaDoRobo(versos, rand = Math.random) {
+export function respostaDoRobo(versos, rand = Math.random, abrindo = false) {
   const fam = familias();
   const ultimo = ultimaPalavra((versos || []).filter(Boolean).slice(-1)[0] || '');
   const chave = ultimo ? chaveRima(ultimo) : null;
@@ -159,8 +180,8 @@ export function respostaDoRobo(versos, rand = Math.random) {
   }
   const linhas = escolher(lista, Math.min(4, lista.length), rand);
   const abre = ABERTURAS[Math.floor(rand() * ABERTURAS.length)];
-  const mudo = ['Ficou mudo? Então escuta e aprende:', 'Travou, né? Agora é comigo:', 'Cadê a rima? Deixa que eu mostro:'];
-  return { abertura: ultimo ? abre(ultimo) : mudo[Math.floor(rand() * mudo.length)], linhas, naRima };
+  const semVerso = abrindo ? ABRINDO : MUDO; // começou pela moeda (não tinha o que responder) ou você travou
+  return { abertura: ultimo ? abre.t(ultimo) : semVerso[Math.floor(rand() * semVerso.length)], linhas, naRima };
 }
 
 export const NIVEIS_DO_ROBO = [
@@ -173,8 +194,14 @@ export const NIVEIS_DO_ROBO = [
  * A vez inteira do Robô no palco, pelo repertório do jogo. O nível muda o que ele entrega (e o jurado julga
  * o que ele entregou, sem ajuda): leve rima pouco e erra; médio fecha três e escapa uma; brabo emenda 8 na rima.
  */
-export function vezDoRobo(versos, nivel = 'medio', rand = Math.random) {
-  const r = respostaDoRobo(versos, rand);
+export function vezDoRobo(versos, nivel = 'medio', rand = Math.random, { abrindo = false, bateVolta = false } = {}) {
+  const r = respostaDoRobo(versos, rand, abrindo);
+  if (bateVolta) {
+    // ida de bate-volta: curta e na rima em que você fechou. Leve devolve uma na rima e uma fora; brabo devolve três.
+    if (abrindo || !(versos || []).length) return [r.abertura, ...r.linhas.slice(0, 2)];
+    if (nivel === 'leve') return [r.linhas[0], ...deOutraRima(r.linhas[0], 1, 1, rand)];
+    return r.linhas.slice(0, nivel === 'brabo' ? 3 : 2);
+  }
   if (nivel === 'brabo') {
     const mais = deOutraRima(r.linhas[0], 4, 4, rand);
     return [r.abertura, ...r.linhas, ...mais];

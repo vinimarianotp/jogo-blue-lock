@@ -6,3 +6,4 @@ tools/avatar-preview/
 tools/avatar-pixel/*.png
 tools/acentos.gen.txt
 *.log
+tools/voz-do-robo/*.raw.mp3

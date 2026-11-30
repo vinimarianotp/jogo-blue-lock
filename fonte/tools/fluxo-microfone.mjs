@@ -9,7 +9,7 @@ const LENTO = 'abre=1200&fecha=1000';
 // ------------------------------------------------------------------ Robô MC (no palco)
 {
   const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), '[robo] ');
-  await p.goto(BASE + '?teste=1&semia=1&' + LENTO + '#treino');
+  await p.goto(BASE + '?teste=1&inicia=a&semia=1&' + LENTO + '#treino');
   const vol = p.locator('.volume-beat input').first();
   ok((await vol.getAttribute('max')) === '2', 'treino: o volume do beat vai até 200%');
   ok(Number(await vol.inputValue()) >= 1, 'treino: o beat já vem em 100% (antes vinha em 55%): ' + (await vol.inputValue()));
@@ -58,7 +58,7 @@ const LENTO = 'abre=1200&fecha=1000';
 // ---------------------------------------------------------- mesmo aparelho
 {
   const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), '[local] ');
-  await p.goto(BASE + '?teste=1&' + LENTO + '#local');
+  await p.goto(BASE + '?teste=1&inicia=a&' + LENTO + '#local');
   await p.getByRole('button', { name: /Começar batalha/ }).click();
   await p.waitForSelector('.arena');
   // na chamada do round, quem vai rimar já abre o microfone
@@ -104,13 +104,13 @@ const LENTO = 'abre=1200&fecha=1000';
     await p.locator('form button[type=submit]').click();
   };
   const A = await abrir('A');
-  await A.goto(BASE + '?teste=1&' + LENTO);
+  await A.goto(BASE + '?teste=1&inicia=a&' + LENTO);
   await A.getByRole('button', { name: 'Criar sala' }).click();
   await entrar(A, 'Kaique', 'Os dois');
   await A.waitForSelector('.codigo');
   const codigo = (await A.locator('.codigo').innerText()).toLowerCase();
   const B = await abrir('B');
-  await B.goto(BASE + '?teste=1&' + LENTO + '#sala-' + codigo);
+  await B.goto(BASE + '?teste=1&inicia=a&' + LENTO + '#sala-' + codigo);
   await entrar(B, 'Bia', 'Batalhador');
   await B.waitForSelector('text=Esperando Kaique começar', { timeout: 9000 });
   await A.getByText('+ Entrar no time A').click();

@@ -4,7 +4,7 @@ const b = await lancar();
 const ok = (c, m) => { console.log((c ? '  ok  ' : 'FALHOU ') + m); if (!c) process.exitCode = 1; };
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
 const p = await preparar(await ctx.newPage());
-await p.goto(BASE + '?teste=1&semia=1#treino');
+await p.goto(BASE + '?teste=1&inicia=a&semia=1#treino');
 await p.getByRole('button', { name: 'Leve', exact: true }).click();
 await p.getByRole('button', { name: /Entrar no palco/ }).click();
 await p.waitForSelector('.arena');

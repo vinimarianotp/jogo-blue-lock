@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef, Icone, avisar, irPara } from './base
 import { montarRoteiro, prepararDesenho, desenhar, codificar, decodificar, validar, LARGURA, ALTURA } from '../clipe.js';
 import { bufferDoBeat, cortarBeat, destravarMusica } from '../musica.js';
 import { destravarAudio } from '../audio.js';
+import { audioDaFala } from '../robo-voz.js';
 import { guarda, copiar } from '../plataforma.js';
 import { LINK_DA_PAGINA } from '../config.js';
 
@@ -37,7 +38,8 @@ export const podeGravarVideo = () => typeof MediaRecorder === 'function' && type
  */
 async function tocarClipe(canvas, reg, { gravar = false, aoTempo } = {}) {
   const roteiro = montarRoteiro(reg);
-  const [R, beat] = await Promise.all([prepararDesenho(reg), bufferDoBeat(reg.b).catch(() => null)]);
+  const comVoz = roteiro.cenas.filter((c) => c.fala); // versos do Robô: a voz gravada dele entra no clipe
+  const [R, beat, vozes] = await Promise.all([prepararDesenho(reg), bufferDoBeat(reg.b).catch(() => null), Promise.all(comVoz.map((c) => audioDaFala(c.fala).catch(() => null)))]);
   const c2d = canvas.getContext('2d');
   let fonte = null;
   let ganho = null;
@@ -46,6 +48,7 @@ async function tocarClipe(canvas, reg, { gravar = false, aoTempo } = {}) {
   let quadro = 0;
   let parou = false;
   let relogio = () => performance.now();
+  let paraVozes = () => {};
   if (beat) {
     const ac = beat.ctx;
     if (ac.state === 'suspended') await ac.resume().catch(() => {});
@@ -59,12 +62,31 @@ async function tocarClipe(canvas, reg, { gravar = false, aoTempo } = {}) {
     ganho.connect(ac.destination);
     const t0 = ac.currentTime + 0.05;
     relogio = () => (ac.currentTime - t0) * 1000;
+    const cheio = ganho.gain.value;
+    // a voz do Robô: cada fala no seu verso, com o beat abaixando na hora
+    const ganhoVoz = ac.createGain();
+    ganhoVoz.gain.value = 1.3;
+    ganhoVoz.connect(ac.destination);
+    const fontesDeVoz = [];
+    comVoz.forEach((c, i) => {
+      const buf = vozes[i];
+      if (!buf) return;
+      const quando = t0 + c.t / 1000 + 0.06;
+      const v = ac.createBufferSource();
+      v.buffer = buf;
+      v.connect(ganhoVoz);
+      v.start(quando);
+      fontesDeVoz.push(v);
+      ganho.gain.setTargetAtTime(cheio * 0.42, quando - 0.05, 0.04);
+      ganho.gain.setTargetAtTime(cheio, quando + buf.duration, 0.1);
+    });
+    paraVozes = () => fontesDeVoz.forEach((v) => { try { v.stop(); } catch { /* já parou */ } });
     // o beat some nos últimos instantes
-    ganho.gain.setValueAtTime(ganho.gain.value, t0 + roteiro.total / 1000 - 0.7);
-    ganho.gain.linearRampToValueAtTime(0.0001, t0 + roteiro.total / 1000);
+    ganho.gain.setTargetAtTime(0.0001, t0 + roteiro.total / 1000 - 0.7, 0.2);
     if (gravar) {
       const saida = ac.createMediaStreamDestination();
       ganho.connect(saida);
+      ganhoVoz.connect(saida);
       const fluxo = canvas.captureStream(30);
       for (const t of saida.stream.getAudioTracks()) fluxo.addTrack(t);
       const tipo = TIPOS_DE_VIDEO.find((x) => MediaRecorder.isTypeSupported(x)) || '';
@@ -94,6 +116,7 @@ async function tocarClipe(canvas, reg, { gravar = false, aoTempo } = {}) {
     parou = true;
     cancelAnimationFrame(quadro);
     try {
+      paraVozes();
       if (fonte) fonte.stop();
       if (ganho) ganho.disconnect();
     } catch {

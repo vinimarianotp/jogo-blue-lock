@@ -1,14 +1,14 @@
 // ui/mic.js — Teste do microfone: 12 segundos falando, o jogo mostra o que ouviu e monta um relatório
 // do que o aparelho fez (pra descobrir por que a voz não entra num celular específico).
-import { html, useState, useEffect, useRef, Icone, avisar, useTique } from './base.js?v=6d47569a';
-import { useVoz, rabo } from './voz.js?v=6d47569a';
-import { relatorio, anotar } from '../diario.js?v=6d47569a';
-import { copiar } from '../plataforma.js?v=6d47569a';
-import { destravarAudio } from '../audio.js?v=6d47569a';
-import { soltarBeat, cortarBeat, destravarMusica } from '../musica.js?v=6d47569a';
-import { modoDoMic, ondeTemLegenda, ehCelular } from '../mic.js?v=6d47569a';
-import { VERSAO } from '../versao.js?v=6d47569a';
-import { perfil } from '../perfil.js?v=6d47569a';
+import { html, useState, useEffect, useRef, Icone, avisar, useTique } from './base.js?v=bd40d444';
+import { useVoz, rabo } from './voz.js?v=bd40d444';
+import { relatorio, anotar } from '../diario.js?v=bd40d444';
+import { copiar } from '../plataforma.js?v=bd40d444';
+import { destravarAudio } from '../audio.js?v=bd40d444';
+import { soltarBeat, cortarBeat, destravarMusica } from '../musica.js?v=bd40d444';
+import { modoDoMic, ondeTemLegenda, ehCelular } from '../mic.js?v=bd40d444';
+import { VERSAO } from '../versao.js?v=bd40d444';
+import { perfil } from '../perfil.js?v=bd40d444';
 
 const DURA = 12000;
 

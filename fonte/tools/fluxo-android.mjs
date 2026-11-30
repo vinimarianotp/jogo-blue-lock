@@ -13,7 +13,7 @@ const ESPERADO = ['cheguei na batalha com o coração', 'minha rima é pura emo�
 for (const [jeito, extra] of [['cumulativo', ''], ['cumulativo', '&inteira=1'], ['tudofinal', ''], ['tudofinal', '&inteira=1'], ['umso', '']]) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: UA, hasTouch: true, isMobile: true });
   const p = await preparar(await ctx.newPage(), `[${jeito}${extra}] `);
-  await p.goto(BASE + '?teste=1' + extra + '#treino');
+  await p.goto(BASE + '?teste=1&inicia=a' + extra + '#treino');
   await p.getByRole('button', { name: /Entrar no palco/ }).tap();
   await p.waitForSelector('.arena');
   await p.getByRole('button', { name: /Abrir o microfone/ }).tap();
@@ -39,7 +39,7 @@ for (const [jeito, extra] of [['cumulativo', ''], ['cumulativo', '&inteira=1'], 
 {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: UA, hasTouch: true, isMobile: true });
   const p = await preparar(await ctx.newPage(), '[comprida] ');
-  await p.goto(BASE + '?teste=1#treino');
+  await p.goto(BASE + '?teste=1&inicia=a#treino');
   await p.getByRole('button', { name: /Entrar no palco/ }).tap();
   await p.waitForSelector('.arena');
   await p.getByRole('button', { name: /Abrir o microfone/ }).tap();
@@ -62,7 +62,7 @@ for (const [jeito, extra] of [['cumulativo', ''], ['cumulativo', '&inteira=1'], 
 {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: UA, hasTouch: true, isMobile: true, permissions: ['microphone'] });
   const p = await preparar(await ctx.newPage(), '[liberado] ');
-  await p.goto(BASE + '?teste=1#treino');
+  await p.goto(BASE + '?teste=1&inicia=a#treino');
   await p.getByRole('button', { name: /Entrar no palco/ }).tap();
   await p.waitForSelector('.arena');
   await p.waitForSelector('.no-ar-linha.pronto', { timeout: 4000 }).catch(() => {});

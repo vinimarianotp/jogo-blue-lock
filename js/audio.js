@@ -317,6 +317,56 @@ function somSintetico(nome, volume, tom) {
   return false;
 }
 
+// ───────────────────────────── áudios soltos (a voz gravada do Robô) ─────────────────────────────
+const soltos = new Map(); // url -> AudioBuffer | Promise<AudioBuffer|null>
+
+/** Baixa e prepara (uma vez só) um áudio qualquer do jogo. Devolve null se não der. */
+export function carregarAudio(url) {
+  if (!ctx) return Promise.resolve(null);
+  const chave = String(url);
+  if (soltos.has(chave)) return Promise.resolve(soltos.get(chave));
+  const p = fetch(url)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sem arquivo'))))
+    .then((dados) => ctx.decodeAudioData(dados))
+    .then((buf) => {
+      soltos.set(chave, buf);
+      return buf;
+    })
+    .catch(() => {
+      soltos.delete(chave);
+      return null;
+    });
+  soltos.set(chave, p);
+  return p;
+}
+
+/** Toca um áudio já carregado, no volume geral (não passa pelo volume da plateia). -> { fim: Promise, parar() } | null */
+export function tocarAudio(buf, { volume = 1 } = {}) {
+  if (!buf || !audioPronto()) return null;
+  try {
+    const s = ctx.createBufferSource();
+    s.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = clamp(volume, 0, 2);
+    s.connect(g);
+    g.connect(nos.master);
+    let acabou;
+    const fim = new Promise((ok) => {
+      acabou = ok;
+    });
+    s.onended = () => {
+      try {
+        g.disconnect();
+      } catch {}
+      acabou();
+    };
+    s.start();
+    return { fim, parar: () => { try { s.stop(); } catch {} } };
+  } catch {
+    return null;
+  }
+}
+
 /** Toca um efeito pelo nome. */
 export function som(nome, { volume = 1, tom = 1 } = {}) {
   if (!audioPronto()) return false;

@@ -203,15 +203,19 @@ function RoboMC({ beat }) {
   const [seg, setSeg] = useState([25, 45, 60].includes(salvo.seg) ? salvo.seg : 25);
   const [md, setMd] = useState(salvo.md === 3 ? 3 : 1);
   const [nivel, setNivel] = useState(NIVEIS_DO_ROBO.some((n) => n.v === salvo.nivel) ? salvo.nivel : 'medio');
+  const [bv, setBv] = useState(!!salvo.bv);
   const entrar = () => {
     destravarAudio();
     pararBeat();
-    guarda.gravar('robo', { seg, md, nivel, beat });
+    guarda.gravar('robo', { seg, md, nivel, beat, bv });
     irPara('robo');
   };
   return html`<section class="placa" style="border-color:var(--rosa)">
     <h2><${Icone} n="robo" /> Batalhe contra o Robô MC</h2>
-    <p class="muted" style="font-size:14.5px">Batalha de verdade, no palco: você rima, ele responde na rima em que você fechou e vem pra cima. No fim o jurado dá a nota dos dois e diz quem ganhou.</p>
+    <p class="muted" style="font-size:14.5px">Batalha de verdade, no palco: você rima, ele responde na rima em que você fechou e vem pra cima. Ele fala com voz de verdade. Quem começa sai no cara ou coroa, e no fim o jurado dá a nota dos dois e diz por que quem ganhou levou.</p>
+    <div class="campo"><span>Estilo</span><${Segmento} rotulo="Estilo" valor=${bv} aoEscolher=${setBv} opcoes=${[{ v: false, t: 'Normal' }, { v: true, t: 'Bate-volta' }]} />
+      <small class="muted">${bv ? 'Rimou, ele já devolve na sua rima: três idas pra cada, sem pausa. O tempo é só o teto de cada ida.' : 'Uma vez inteira pra cada um por round.'}</small>
+    </div>
     <div class="campo"><span>Tempo de cada vez</span><${Segmento} rotulo="Tempo da vez" valor=${seg} aoEscolher=${setSeg} opcoes=${[{ v: 25, t: '25 s' }, { v: 45, t: '45 s' }, { v: 60, t: '60 s' }]} /></div>
     <div class="campo"><span>Rounds</span><${Segmento} rotulo="Rounds" valor=${md} aoEscolher=${setMd} opcoes=${[{ v: 1, t: '1 round' }, { v: 3, t: 'Melhor de 3' }]} /></div>
     <div class="campo"><span>Nível do Robô</span><${Segmento} rotulo="Nível do Robô" valor=${nivel} aoEscolher=${setNivel} opcoes=${NIVEIS_DO_ROBO} />

@@ -1,10 +1,10 @@
 // ui/voz.js — a rima entra pela VOZ. O microfone é o ditado do Claude: a pessoa
 // fala, a plataforma devolve o texto (nunca o som). Não existe campo de digitar.
-import { html, useState, useEffect, useRef, Icone, avisar } from './base.js?v=6d47569a';
-import { usar } from '../plataforma.js?v=6d47569a';
-import { nivelRima, limpar } from '../rima.js?v=6d47569a';
-import { anotar } from '../diario.js?v=6d47569a';
-import { ondeTemLegenda } from '../mic.js?v=6d47569a';
+import { html, useState, useEffect, useRef, Icone, avisar } from './base.js?v=bd40d444';
+import { usar } from '../plataforma.js?v=bd40d444';
+import { nivelRima, limpar } from '../rima.js?v=bd40d444';
+import { anotar } from '../diario.js?v=bd40d444';
+import { ondeTemLegenda } from '../mic.js?v=bd40d444';
 
 const MAX_PALAVRAS = 12; // um verso de batalha raramente passa disso
 const MIN_PALAVRAS = 4;

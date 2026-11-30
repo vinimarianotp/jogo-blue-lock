@@ -10,7 +10,7 @@ import { ClipeTela } from './clipe.js';
 import { podeJulgar } from '../motor.js';
 import { copiar, usar } from '../plataforma.js';
 import { randomAvatar, encodeAvatar } from '../avatar.js';
-import { Confete, Plateia, Cenario, marcarRima } from './efeitos.js';
+import { Confete, Plateia, Cenario, Moeda, marcarRima } from './efeitos.js';
 import { mapaDaBatalha } from '../mapas.js';
 import { useVoz, BotaoDeVoz } from './voz.js';
 import { LINK_DA_PAGINA } from '../config.js';
@@ -550,9 +550,18 @@ function Letreiro({ sala, bat, cfg, vez, resto, suspense, local }) {
   if (et === 'intro') {
     const o = ordemDoRound(bat, cfg)[0];
     const desempate = cfg.md === 3 && bat.rd === 3;
-    corpo = html`<span class="grandao">${desempate ? 'Round final' : `Round ${bat.rd}`}</span>
-      <p>${sala.jogador(o[1]).nome} começa${desempate && bat.A.length === 1 ? ' · bate-volta' : ''}</p>
-      ${local && html`<span class="rotulo local-da-batalha">Hoje a batalha é ${local}</span>`}`;
+    // primeiro round: cara ou coroa pra ver quem começa (a moeda gira 2 s e cai)
+    const moeda = bat.rd === 1;
+    const girando = moeda && resto > DUR.intro - 2000;
+    corpo = moeda
+      ? html`<${Moeda} lado=${bat.ini} girando=${girando} />
+          ${girando
+            ? html`<span class="rotulo">Cara ou coroa</span><p><b class="lado-a">cara: ${nomeA}</b> · <b class="lado-b">coroa: ${nomeB}</b></p>`
+            : html`<span class=${'grandao ' + bat.ini.toLowerCase()}>${bat.ini === 'A' ? 'Deu cara!' : 'Deu coroa!'}</span><p>${sala.jogador(o[1]).nome} começa</p>`}
+          ${local && html`<span class="rotulo local-da-batalha">Hoje a batalha é ${local}</span>`}`
+      : html`<span class="grandao">${desempate ? 'Round final' : `Round ${bat.rd}`}</span>
+          <p>${sala.jogador(o[1]).nome} começa${desempate && bat.A.length === 1 ? ' · bate-volta' : ''}</p>
+          ${local && html`<span class="rotulo local-da-batalha">Hoje a batalha é ${local}</span>`}`;
   } else if (et === 'pausa') {
     corpo = html`<span class="rotulo">Agora é a vez de</span><span class=${'grandao ' + vez.time.toLowerCase()}>${sala.jogador(vez.pid).nome}</span>
       ${bat.ps && html`<p>${sala.jogador(bat.ps[0]).nome} passou a vez: perdeu ponto e deixou ${bat.ps[1]} s pro adversário.</p>`}
@@ -635,7 +644,7 @@ function VozDaVez({ sala, voz, espera }) {
     if (sala.contraRobo) sala.terminarVez();
     else sala.passarVez();
   };
-  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} soVoz=${modo === 'voz'} armado=${armado} espera=${espera} aoPassar=${passar} passarDireto=${bv && !sala.contraRobo} rotulosDePassar=${sala.contraRobo ? ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô'] : bv ? ['Devolvi · vez dele'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
+  return html`<${BotaoDeVoz} voz=${voz} mic=${mic} soVoz=${modo === 'voz'} armado=${armado} espera=${espera} aoPassar=${passar} passarDireto=${bv} rotulosDePassar=${sala.contraRobo ? (bv ? ['Devolvi · vez do Robô'] : ['Terminei · vez do Robô', 'Toque de novo pra passar pro Robô']) : bv ? ['Devolvi · vez dele'] : null} dica=${sala.local ? 'Toque pro jogo ouvir a rima, medir o encaixe no beat e o Jurado IA analisar.' : noSite ? 'Toque uma vez e rime: a sala te ouve ao vivo.' : 'Toque uma vez e rime: a sala toda acompanha o verso.'} />`;
 }
 
 /**
@@ -660,7 +669,10 @@ function useMicDaBatalha(sala) {
   });
   const minha = sala.minhaVez();
   const proximo = sala.souOProximo();
-  const fechando = !minha && !proximo && sala.fechandoMinha(1500);
+  // No bate-volta contra o Robô ele devolve na hora, falando: o microfone fecha já (o que estava no ar é entregue
+  // no corte), senão a voz do Robô entraria como verso seu.
+  const tolerancia = sala.contraRobo && sala.bateVolta() ? 0 : 1500;
+  const fechando = !minha && !proximo && tolerancia > 0 && sala.fechandoMinha(tolerancia);
   const quer = minha || proximo || fechando;
   // No celular o reconhecimento de voz desiste sozinho depois de uns segundos de silêncio: reabrir cedo demais
   // faz ele cair bem na hora da vez. Então lá ele reabre em cima da hora (o palco redesenha 5x por segundo).
@@ -1021,7 +1033,11 @@ export function ligarSons(sala) {
       const rolando = ev.et === 'intro' || ev.et === 'vez' || ev.et === 'pausa';
       if (rolando && beatNoAr(beat) !== beat) soltarBeat(beat);
       if (ev.entrando) return;
-      if (ev.et === 'intro') som('scratch', { volume: 0.8 });
+      if (ev.et === 'intro') {
+        som('scratch', { volume: 0.8 });
+        // cara ou coroa do primeiro round: um "tim" quando a moeda cai
+        if (ev.bat && ev.bat.rd === 1) setTimeout(() => som('bip', { volume: 0.6, tom: 1.6 }), 2000);
+      }
       else if (ev.et === 'vez') {
         // bate-volta: só a primeira ida do round tem gongo; nas trocas, um risco baixinho (nada que tampe a resposta)
         if (sala.bateVolta() && ev.bat && ev.bat.i > 0) som('scratch', { volume: 0.25 });

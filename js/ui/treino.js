@@ -1,19 +1,19 @@
 // ui/treino.js — treino solo, na voz: beat, palavra da vez, contador de rimas e o Robô MC.
-import { html, useState, useEffect, useRef, Icone, Segmento, useTique, avisar, mmss, irPara } from './base.js?v=6d47569a';
-import { analisarVersos, nivelRima, ultimaPalavra } from '../rima.js?v=6d47569a';
-import { BEATS, torcida, som, destravarAudio } from '../audio.js?v=6d47569a';
-import { soltarBeat as tocarBeat, cortarBeat as pararBeat, idDoYouTube, ehLink, podeYouTube, bpmDoBeat, prepararBeat, LISTA_DE_BEATS } from '../musica.js?v=6d47569a';
-import { perfil } from '../perfil.js?v=6d47569a';
-import { guarda } from '../plataforma.js?v=6d47569a';
-import { dicionario } from './dicionario.js?v=6d47569a';
-import { marcarRima } from './efeitos.js?v=6d47569a';
-import { useVoz, BotaoDeVoz } from './voz.js?v=6d47569a';
-import { MinhaMusica, VolumeDoBeat } from './sala.js?v=6d47569a';
-import { criarMedidorDeRitmo } from '../ritmo.js?v=6d47569a';
-import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js?v=6d47569a';
-import { NIVEIS_DO_ROBO } from '../robo.js?v=6d47569a';
-import { modoDoMic, marcarBriga } from '../mic.js?v=6d47569a';
-import { aoBater } from '../audio.js?v=6d47569a';
+import { html, useState, useEffect, useRef, Icone, Segmento, useTique, avisar, mmss, irPara } from './base.js?v=bd40d444';
+import { analisarVersos, nivelRima, ultimaPalavra } from '../rima.js?v=bd40d444';
+import { BEATS, torcida, som, destravarAudio } from '../audio.js?v=bd40d444';
+import { soltarBeat as tocarBeat, cortarBeat as pararBeat, idDoYouTube, ehLink, podeYouTube, bpmDoBeat, prepararBeat, LISTA_DE_BEATS } from '../musica.js?v=bd40d444';
+import { perfil } from '../perfil.js?v=bd40d444';
+import { guarda } from '../plataforma.js?v=bd40d444';
+import { dicionario } from './dicionario.js?v=bd40d444';
+import { marcarRima } from './efeitos.js?v=bd40d444';
+import { useVoz, BotaoDeVoz } from './voz.js?v=bd40d444';
+import { MinhaMusica, VolumeDoBeat } from './sala.js?v=bd40d444';
+import { criarMedidorDeRitmo } from '../ritmo.js?v=bd40d444';
+import { viciosDeFala, ajustarEncaixe, rotuloDoEncaixe } from '../juri.js?v=bd40d444';
+import { NIVEIS_DO_ROBO } from '../robo.js?v=bd40d444';
+import { modoDoMic, marcarBriga } from '../mic.js?v=bd40d444';
+import { aoBater } from '../audio.js?v=bd40d444';
 
 const TEMAS = ['seu bairro', 'futebol de várzea', 'busão lotado', 'segunda-feira', 'celular sem bateria', 'churrasco de domingo', 'primeiro emprego', 'chuva na praça', 'mãe chamando pra jantar', 'final de campeonato', 'rolê sem dinheiro', 'vizinho barulhento', 'prova surpresa', 'marmita fria', 'wi-fi caindo', 'fila do pão', 'tênis novo', 'calor de 40 graus', 'boleto vencendo', 'amigo que some', 'sonho grande', 'respeito na roda'];
 
@@ -203,15 +203,19 @@ function RoboMC({ beat }) {
   const [seg, setSeg] = useState([25, 45, 60].includes(salvo.seg) ? salvo.seg : 25);
   const [md, setMd] = useState(salvo.md === 3 ? 3 : 1);
   const [nivel, setNivel] = useState(NIVEIS_DO_ROBO.some((n) => n.v === salvo.nivel) ? salvo.nivel : 'medio');
+  const [bv, setBv] = useState(!!salvo.bv);
   const entrar = () => {
     destravarAudio();
     pararBeat();
-    guarda.gravar('robo', { seg, md, nivel, beat });
+    guarda.gravar('robo', { seg, md, nivel, beat, bv });
     irPara('robo');
   };
   return html`<section class="placa" style="border-color:var(--rosa)">
     <h2><${Icone} n="robo" /> Batalhe contra o Robô MC</h2>
-    <p class="muted" style="font-size:14.5px">Batalha de verdade, no palco: você rima, ele responde na rima em que você fechou e vem pra cima. No fim o jurado dá a nota dos dois e diz quem ganhou.</p>
+    <p class="muted" style="font-size:14.5px">Batalha de verdade, no palco: você rima, ele responde na rima em que você fechou e vem pra cima. Ele fala com voz de verdade. Quem começa sai no cara ou coroa, e no fim o jurado dá a nota dos dois e diz por que quem ganhou levou.</p>
+    <div class="campo"><span>Estilo</span><${Segmento} rotulo="Estilo" valor=${bv} aoEscolher=${setBv} opcoes=${[{ v: false, t: 'Normal' }, { v: true, t: 'Bate-volta' }]} />
+      <small class="muted">${bv ? 'Rimou, ele já devolve na sua rima: três idas pra cada, sem pausa. O tempo é só o teto de cada ida.' : 'Uma vez inteira pra cada um por round.'}</small>
+    </div>
     <div class="campo"><span>Tempo de cada vez</span><${Segmento} rotulo="Tempo da vez" valor=${seg} aoEscolher=${setSeg} opcoes=${[{ v: 25, t: '25 s' }, { v: 45, t: '45 s' }, { v: 60, t: '60 s' }]} /></div>
     <div class="campo"><span>Rounds</span><${Segmento} rotulo="Rounds" valor=${md} aoEscolher=${setMd} opcoes=${[{ v: 1, t: '1 round' }, { v: 3, t: 'Melhor de 3' }]} /></div>
     <div class="campo"><span>Nível do Robô</span><${Segmento} rotulo="Nível do Robô" valor=${nivel} aoEscolher=${setNivel} opcoes=${NIVEIS_DO_ROBO} />

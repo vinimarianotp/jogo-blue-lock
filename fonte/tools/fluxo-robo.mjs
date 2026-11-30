@@ -6,7 +6,9 @@ const ok = (c, m) => { console.log((c ? '  ok  ' : 'FALHOU ') + m); if (!c) proc
 
 async function batalha({ query, rotulo, foto }) {
   const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), `[${rotulo}] `);
-  await p.goto(BASE + '?teste=1&' + query + '#treino');
+  const vozes = [];
+  p.on('request', (r) => /\/audio\/robo\/[ab]\d+\.mp3/.test(r.url()) && vozes.push(r.url()));
+  await p.goto(BASE + "?teste=1&inicia=a&" + query + "#treino");
   ok((await p.getByText('Batalhe contra o Robô MC').count()) === 1, rotulo + ': o Robô MC aparece no treino');
   await p.getByRole('button', { name: 'Leve', exact: true }).click();
   await p.getByRole('button', { name: /Entrar no palco/ }).click();
@@ -28,7 +30,7 @@ async function batalha({ query, rotulo, foto }) {
   ok(await p.evaluate((n) => window.__sala.bat.ri[0] === n, pontosAntes), rotulo + ': terminar a vez antes do tempo não custa ponto');
   await p.waitForFunction(() => window.__sala.versos.length >= 2 && window.__sala.versos.every((v) => v.pid === window.__sala.roboPid), null, { timeout: 15000 });
   ok(await p.evaluate(() => window.__mic() !== 'listening'), rotulo + ': na vez do Robô o seu microfone fica fechado');
-  if (!WEB) ok((await p.evaluate(() => window.__falou || '')).length > 10, rotulo + ': o Robô fala os versos em voz alta'); // no site a voz é a do aparelho (o navegador de teste não tem)
+  ok(vozes.length >= 2 && !(await p.evaluate(() => window.__falou || '')), rotulo + ': o Robô fala com a voz gravada dele (' + vozes.length + ' falas tocadas), sem depender da voz do aparelho');
   if (foto) await p.screenshot({ path: `tools/fotos/robo-3-vez-dele.png` });
   ok((await p.getByRole('button', { name: /Pular a vez dele/ }).count()) === 1, rotulo + ': dá pra pular a vez dele');
   const dele = await p.evaluate(() => new Promise((res) => { const s = window.__sala; let ult = []; const t = setInterval(() => { if (s.vezDoRobo()) ult = s.versos.map((v) => v.texto); else { clearInterval(t); res(ult); } }, 100); }));
@@ -64,6 +66,49 @@ async function batalha({ query, rotulo, foto }) {
   await p.getByRole('button', { name: /Sair da batalha/ }).click();
   await p.waitForSelector('text=Aquece antes da roda', { timeout: 4000 });
   ok(/#treino$/.test(p.url()), rotulo + ': sair volta pro treino');
+  await p.close();
+}
+
+// cara ou coroa: a moeda gira e cai; quando dá o Robô, ele abre a batalha falando
+{
+  const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), '[moeda] ');
+  await p.goto(BASE + '?teste=1&inicia=b&semia=1#treino');
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.moeda.girando', { timeout: 5000 });
+  ok(/cara ou coroa/i.test(await p.locator('.letreiro').innerText()), 'abertura: cara ou coroa, com a moeda girando');
+  await p.screenshot({ path: 'tools/fotos/moeda-1-girando.png' });
+  await p.waitForSelector('.moeda.caiu', { timeout: 4000 });
+  const caiu = (await p.locator('.letreiro').innerText()).replace(/\s+/g, ' ');
+  ok(/deu coroa/i.test(caiu) && /rob[ôo] mc começa/i.test(caiu), 'a moeda caiu e diz quem começa: ' + caiu.slice(0, 60));
+  await p.screenshot({ path: 'tools/fotos/moeda-2-caiu.png' });
+  ok((await p.getByRole('button', { name: /Abrir o microfone/ }).count()) === 0, 'quando o Robô começa, não pede o seu microfone ainda');
+  await p.waitForFunction(() => window.__sala.vezDoRobo() && window.__sala.versos.length >= 1, null, { timeout: 12000 });
+  const abre = await p.evaluate(() => window.__sala.versos[0].texto);
+  ok(/moeda|começo|abro/i.test(abre), 'o Robô abre a batalha com fala de quem começa: ' + abre);
+  await p.close();
+}
+
+// bate-volta contra o Robô: rimou, ele devolve na hora, curto e na sua rima
+{
+  const p = await preparar(await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(), '[bv] ');
+  await p.goto(BASE + '?teste=1&inicia=a&semia=1#treino');
+  await p.getByRole('button', { name: 'Bate-volta', exact: true }).click();
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.arena');
+  await falar(p, ['Cheguei pesado nessa quebrada']);
+  await p.waitForTimeout(1300);
+  const t0 = Date.now();
+  await p.getByRole('button', { name: /Devolvi/ }).click();
+  await p.waitForFunction(() => window.__sala.vezDoRobo() && window.__sala.versos.length >= 1, null, { timeout: 6000 });
+  const demorou = Date.now() - t0;
+  ok(demorou < 2500, 'bate-volta: o Robô começou a devolver em ' + (demorou / 1000).toFixed(1) + ' s');
+  await p.waitForTimeout(450);
+  ok(await p.evaluate(() => window.__sala.vezDoRobo() && window.__mic() !== 'listening'), 'bate-volta: enquanto ele fala, o seu microfone fica fechado (não escreve a voz dele)');
+  const dele = await p.evaluate(() => new Promise((res) => { const s = window.__sala; let ult = []; const t = setInterval(() => { if (s.vezDoRobo()) ult = s.versos.map((v) => v.texto); else { clearInterval(t); res(ult); } }, 80); }));
+  ok(dele.length === 2 && /ada\W*$/i.test(dele[0]), 'bate-volta: ele devolveu curto (' + dele.length + ' versos) e na rima: ' + dele.join(' / '));
+  await p.waitForFunction(() => window.__sala.minhaVez() && window.__mic() === 'listening', null, { timeout: 6000 });
+  ok(true, 'bate-volta: acabou a ida dele, o seu microfone já abriu sozinho');
+  ok((await p.locator('.letreiro .verso.antes').count()) >= 1, 'bate-volta: o que ele disse fica na tela pra você responder');
   await p.close();
 }
 
