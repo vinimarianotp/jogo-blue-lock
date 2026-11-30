@@ -1,20 +1,20 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=bd40d444';
-import { perfil, nivelDe, PAPEIS } from './perfil.js?v=bd40d444';
-import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=bd40d444';
-import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=bd40d444';
-import { SalaRobo } from './sala-robo.js?v=bd40d444';
-import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=bd40d444';
-import { SkinTela } from './ui/skin.js?v=bd40d444';
-import { PontosTela } from './ui/pontos.js?v=bd40d444';
-import { DicionarioTela } from './ui/dicionario.js?v=bd40d444';
-import { TreinoTela } from './ui/treino.js?v=bd40d444';
-import { MicTela, dataDaVersao } from './ui/mic.js?v=bd40d444';
-import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=bd40d444';
-import { VERSAO } from './versao.js?v=bd40d444';
-import { destravarAudio, carregarSons, volumes } from './audio.js?v=bd40d444';
-import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=bd40d444';
-import { randomAvatar, encodeAvatar } from './avatar.js?v=bd40d444';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=21b3c698';
+import { perfil, nivelDe, PAPEIS } from './perfil.js?v=21b3c698';
+import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=21b3c698';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=21b3c698';
+import { SalaRobo } from './sala-robo.js?v=21b3c698';
+import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=21b3c698';
+import { SkinTela } from './ui/skin.js?v=21b3c698';
+import { PontosTela } from './ui/pontos.js?v=21b3c698';
+import { DicionarioTela } from './ui/dicionario.js?v=21b3c698';
+import { TreinoTela } from './ui/treino.js?v=21b3c698';
+import { MicTela, dataDaVersao } from './ui/mic.js?v=21b3c698';
+import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=21b3c698';
+import { VERSAO } from './versao.js?v=21b3c698';
+import { destravarAudio, carregarSons, volumes } from './audio.js?v=21b3c698';
+import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=21b3c698';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=21b3c698';
 
 const lerRota = () => {
   // link de clipe: o que vem depois de "clipe=" é o clipe inteiro (maiúscula e minúscula importam)

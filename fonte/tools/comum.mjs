@@ -48,6 +48,7 @@ async function prepararWeb(p) {
         FalsoRec.prefixo = '';
         FalsoRec.sessaoInteira = q.get('inteira') === '1';
         FalsoRec.tentativas = (FalsoRec.tentativas || 0) + 1;
+        if (q.get('mudo') === '1') return; // navegador em que o reconhecimento existe mas nunca responde (Opera GX)
         if (SEMREDE || (BRIGA && window.__micDaPagina > 0)) {
           setTimeout(() => { this.onerror && this.onerror({ error: SEMREDE ? 'network' : 'audio-capture' }); this.onend && this.onend({}); }, 40);
           return;

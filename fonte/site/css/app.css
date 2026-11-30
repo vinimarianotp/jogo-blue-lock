@@ -2112,6 +2112,23 @@ h3 svg {
 .clipe-cartao h2 .a { color: var(--ciano); }
 .clipe-cartao h2 .b { color: var(--rosa); }
 
+/* barra do som chegando do microfone (teste do microfone) */
+.vu {
+  width: min(100%, 420px);
+  height: 16px;
+  border: 2px solid var(--risco);
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0c0a10;
+}
+
+.vu i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ciano), var(--amarelo) 70%, var(--rosa));
+  transition: width 0.1s linear;
+}
+
 .faixa-versao {
   display: flex;
   align-items: center;

@@ -1043,6 +1043,7 @@
     let falhas = 0; // erros seguidos do reconhecedor (rede, microfone ocupado): tenta de novo antes de desistir
     let religa = null;
     let guarda = null;
+    let vigiaDeInicio = null; // o navegador pode nunca responder ao pedido de abrir (aí não dá pra ficar em "abrindo" pra sempre)
 
     const mudar = (novo, reason) => {
       if (novo === estado) return;
@@ -1067,7 +1068,8 @@
       quer = false;
       clearTimeout(religa);
       clearTimeout(guarda);
-      religa = guarda = null;
+      clearTimeout(vigiaDeInicio);
+      religa = guarda = vigiaDeInicio = null;
       const i = inicio;
       const p = parada;
       inicio = parada = null;
@@ -1278,6 +1280,8 @@
       r.onnomatch = () => contar('nao-entendeu');
       r.onstart = () => {
         contar('abriu', estado);
+        clearTimeout(vigiaDeInicio);
+        vigiaDeInicio = null;
         if (sessao !== s) return;
         s.comecou = agora();
         if (estado !== 'starting') return;
@@ -1346,7 +1350,39 @@
         abrirSessao();
       } catch {
         encerrar('upstream_error');
+        return i.promessa;
       }
+      // Tem navegador (Opera GX, por exemplo) em que o reconhecimento existe mas nunca responde, nem com erro.
+      // Se em 6 s ele não abriu: ou está esperando a pessoa clicar em "Permitir", ou não vai abrir nunca.
+      const desistir = () => {
+        if (inicio !== i || estado !== 'starting') return;
+        contar('nao-abriu', 'desisti');
+        const s = sessao;
+        sessao = null;
+        try {
+          if (s) s.r.abort();
+        } catch {
+          /* nem começou */
+        }
+        encerrar('no_start');
+      };
+      clearTimeout(vigiaDeInicio);
+      vigiaDeInicio = setTimeout(async () => {
+        if (inicio !== i || estado !== 'starting') return;
+        let permissao = '';
+        try {
+          permissao = (await W.navigator.permissions.query({ name: 'microphone' })).state;
+        } catch {
+          /* navegador sem consulta de permissão */
+        }
+        if (inicio !== i || estado !== 'starting') return;
+        contar('nao-abriu', 'permissão ' + (permissao || '?'));
+        if (permissao === 'prompt') {
+          // o navegador está perguntando: avisa a página e dá mais tempo pra pessoa clicar
+          soltar(ouv.problema, { code: 'waiting_permission', attempt: 1 });
+          vigiaDeInicio = setTimeout(desistir, 25000);
+        } else desistir();
+      }, 6000);
       return i.promessa;
     }
 

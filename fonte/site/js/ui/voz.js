@@ -93,6 +93,8 @@ const PORQUE_FECHOU = {
   network: 'A legenda de voz deste navegador não respondeu. Ela funciona no Google Chrome (no Opera GX, Brave e Firefox não).',
   upstream_error: 'A legenda de voz deste navegador não funcionou. Abre o jogo no Google Chrome.',
   needs_tap: 'O microfone fechou e este aparelho só reabre com toque. Toque no microfone de novo.',
+  no_start: 'Este navegador não abriu o microfone pra escrever a rima. Isso funciona no Google Chrome (no Opera GX, Brave e Firefox não). Abre o jogo no Chrome.',
+  demorou: 'O microfone não abriu. Se apareceu um pedido de permissão do microfone, clica em Permitir e toca de novo.',
   service_off: 'O reconhecimento de voz está desligado neste aparelho. No iPhone: Ajustes > Geral > Teclado > Ativar Ditado. No Android: deixe o app Google ativado.',
   unavailable: 'Este navegador não tem legenda de voz. Abre o jogo no Google Chrome.',
 };
@@ -150,7 +152,7 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
           if (e.state === 'idle' && !r.pediuParar && !r.silencioso && PORQUE_FECHOU[e.reason]) {
             avisar(PORQUE_FECHOU[e.reason], 8000);
             if (cb.current.aoProblema) cb.current.aoProblema(e.reason, true);
-            if (!r.ouviu && (e.reason === 'network' || e.reason === 'upstream_error' || e.reason === 'unavailable')) {
+            if (!r.ouviu && (e.reason === 'network' || e.reason === 'upstream_error' || e.reason === 'unavailable' || e.reason === 'no_start')) {
               r.ditado = null;
               setDitado(null); // daqui pra frente o jogo trata este navegador como sem legenda
             }
@@ -162,6 +164,7 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
         r.limpar.push(
           d.onTrouble((e) => {
             anotar('mic', 'tropeço ' + e.code + ' tentativa ' + e.attempt);
+            if (e.code === 'waiting_permission') avisar('O navegador está pedindo permissão do microfone: clica em Permitir (o aviso aparece perto do endereço da página).', 9000);
             if (cb.current.aoProblema) cb.current.aoProblema(e.code, false);
           }),
         );
@@ -186,6 +189,18 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
     if (PORQUE_FECHOU[codigo]) avisar(PORQUE_FECHOU[codigo], 8000);
     else if (codigo !== 'stopped' && codigo !== 'dismissed') avisar('O microfone não abriu. Toque de novo.');
   };
+  // "Abrindo" não pode durar pra sempre: se em 35 s o microfone não abriu nem deu erro, fecha e explica.
+  useEffect(() => {
+    if (estado !== 'starting') return undefined;
+    const t = setTimeout(() => {
+      const r = ref.current;
+      anotar('mic', 'ficou abrindo e não abriu: fechei');
+      r.pediuParar = true;
+      if (r.ditado && r.ditado.active()) r.ditado.stop().catch(() => {});
+      if (!r.silencioso) avisar(PORQUE_FECHOU.demorou, 9000);
+    }, 35000);
+    return () => clearTimeout(t);
+  }, [estado]);
   /** Abre o microfone. Com { quieto: true } não reclama se não abrir (tentativa sem toque da pessoa). */
   const abrir = (opcoes) => {
     const d = ref.current.ditado;
@@ -290,6 +305,8 @@ export function BotaoDeVoz({ voz, dica, aoPassar, mic, espera, rotulosDePassar, 
   if (voz.abrindo) {
     return html`<div class="voz">
       <p class="no-ar-linha grande abrindo"><i></i> Abrindo o microfone…</p>
+      <p class="ouvindo quebra">Se o navegador pedir permissão do microfone, clica em Permitir.</p>
+      <button type="button" class="btn fantasma pequeno" onClick=${() => voz.parar()}>Cancelar e tentar de novo</button>
     </div>`;
   }
   // Quem vai rimar agora abre o microfone antes: quando a vez começar, ele já está ouvindo.

@@ -1,9 +1,9 @@
 // musica.js — o beat que toca: os do jogo (sintetizados) ou uma música que a
 // pessoa escolhe do próprio aparelho. A música escolhida toca só neste aparelho
 // (a página não consegue tocar link do YouTube/Spotify nem mandar áudio pros outros).
-import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=bd40d444';
-import { BEATS_GRAVADOS } from './beats-gravados.js?v=bd40d444';
-import { medirBpmDoAudio } from './bpm.js?v=bd40d444';
+import { tocarBeat, pararBeat, beatTocando, volumes, destravarAudio, BEATS } from './audio.js?v=21b3c698';
+import { BEATS_GRAVADOS } from './beats-gravados.js?v=21b3c698';
+import { medirBpmDoAudio } from './bpm.js?v=21b3c698';
 
 let ctx = null;
 let faixa = null; // AudioBuffer da música escolhida

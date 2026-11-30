@@ -93,5 +93,21 @@ const avisos = (p) => p.locator('.aviso').allInnerTexts();
   ok((await p.getByText(/não escreve a rima/).count()) >= 1, 'sem legenda: o jogo passa a tratar o navegador como sem legenda (não fica abrindo e fechando)');
   await p.close();
 }
+// 5) navegador que fica em "abrindo" pra sempre (o reconhecimento existe mas nunca responde): o jogo desiste, explica e segue
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone'] });
+  const p = await preparar(await ctx.newPage(), '[mudo] ');
+  await p.goto(BASE + '?teste=1&inicia=a&mudo=1#treino');
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.arena');
+  await p.getByRole('button', { name: /Abrir o microfone/ }).click();
+  await p.waitForSelector('.no-ar-linha.abrindo', { timeout: 4000 });
+  ok((await p.getByRole('button', { name: /Cancelar e tentar de novo/ }).count()) === 1, 'abrindo: tem como cancelar em vez de ficar preso');
+  await p.waitForFunction(() => [...document.querySelectorAll('.aviso')].some((x) => /chrome/i.test(x.textContent)), null, { timeout: 12000 }).catch(() => {});
+  const a = (await avisos(p)).join(' | ');
+  ok(/chrome/i.test(a), 'não abriu em 6 s: o jogo para de esperar e diz o que fazer (' + a.slice(0, 80) + '…)');
+  ok((await p.locator('.no-ar-linha.abrindo').count()) === 0, 'e não fica mais preso em "abrindo"');
+  await ctx.close();
+}
 await b.close();
 relatorio();

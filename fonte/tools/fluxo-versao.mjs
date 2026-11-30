@@ -51,5 +51,22 @@ const versao = JSON.parse(readFileSync(new URL('../docs/versao.json', import.met
   console.log(txt.split('\n').slice(0, 12).map((l) => '     ' + l.slice(0, 110)).join('\n'));
   await p.close();
 }
+// 4) teste do microfone no computador: mostra a barra do som chegando e qual microfone está sendo usado
+{
+  const p = await preparar(await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(), '[mic-pc] ');
+  await p.goto(BASE + '#mic');
+  await p.getByRole('button', { name: /Testar o microfone/ }).click();
+  await p.waitForSelector('.vu', { timeout: 8000 });
+  const linha = (await p.locator('.voz .ouvindo').innerText()).replace(/\s+/g, ' ');
+  ok(/Microfone: .+/.test(linha), 'no PC o teste mostra a barra do som e o microfone em uso (' + linha.slice(0, 70) + ')');
+  await p.waitForTimeout(1500);
+  await p.getByRole('button', { name: /Parar agora/ }).click();
+  await p.waitForSelector('.relatorio', { timeout: 8000 });
+  const veredito = (await p.locator('.aviso-linha').last().innerText()).replace(/\s+/g, ' ');
+  const txt = await p.locator('.relatorio').inputValue();
+  ok(/microfone: .+som mais alto \d+%/.test(txt), 'o relatório diz qual microfone e o som mais alto que chegou');
+  ok(/está pegando a sua voz, mas o navegador não escreveu|não recebeu som nenhum/.test(veredito), 'sem palavra nenhuma, o teste diz se o problema é o microfone ou o navegador: ' + veredito.slice(0, 90) + '…');
+  await p.close();
+}
 await b.close();
 relatorio();
