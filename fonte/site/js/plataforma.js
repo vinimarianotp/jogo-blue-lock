@@ -66,6 +66,24 @@ export function ehCelular() {
   }
 }
 
+/**
+ * (no site) Nome do navegador quando ele não deixa o jogo escrever a rima falada, ou '' quando deixa.
+ * Opera/Opera GX e Brave têm a função só de enfeite; Firefox nem tem.
+ */
+export function navegadorSemLegenda() {
+  try {
+    if (!(window.claude && window.claude.web)) return '';
+    const ua = navigator.userAgent || '';
+    if (/\bOPR\/|\bOpera\b/i.test(ua)) return 'Opera';
+    if (navigator.brave) return 'Brave';
+    if (/firefox/i.test(ua)) return 'Firefox';
+    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return 'este navegador';
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export function idAleatorio(n = 8) {
   const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
   let s = '';

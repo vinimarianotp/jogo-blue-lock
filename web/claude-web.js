@@ -1007,7 +1007,17 @@
   // ======================================================================= ditado
   // A voz vira texto pelo reconhecimento do próprio navegador (Chrome, Edge, Safari).
   const ERROS_DITADO = { 'not-allowed': 'not_granted', 'service-not-allowed': 'service_off', 'language-not-supported': 'unavailable' };
+  // Opera (e Opera GX) e Brave têm o reconhecimento "de enfeite": existe, mas nunca escreve nada. Trato como se não tivesse.
+  const semReconhecimentoDeVerdade = () => {
+    try {
+      const n = W.navigator || {};
+      return /\bOPR\/|\bOpera\b/i.test(n.userAgent || '') || !!n.brave;
+    } catch {
+      return false;
+    }
+  };
   const classeDeDitado = () => {
+    if (semReconhecimentoDeVerdade()) return null;
     const C = W.SpeechRecognition || W.webkitSpeechRecognition;
     return typeof C === 'function' ? C : null;
   };

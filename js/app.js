@@ -1,20 +1,21 @@
 // app.js — casca do jogo: topo, menu lateral, rotas (pelo # do endereço) e início.
-import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=21b3c698';
-import { perfil, nivelDe, PAPEIS } from './perfil.js?v=21b3c698';
-import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=21b3c698';
-import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=21b3c698';
-import { SalaRobo } from './sala-robo.js?v=21b3c698';
-import { guarda, guardaDaAba, ehCelular } from './plataforma.js?v=21b3c698';
-import { SkinTela } from './ui/skin.js?v=21b3c698';
-import { PontosTela } from './ui/pontos.js?v=21b3c698';
-import { DicionarioTela } from './ui/dicionario.js?v=21b3c698';
-import { TreinoTela } from './ui/treino.js?v=21b3c698';
-import { MicTela, dataDaVersao } from './ui/mic.js?v=21b3c698';
-import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=21b3c698';
-import { VERSAO } from './versao.js?v=21b3c698';
-import { destravarAudio, carregarSons, volumes } from './audio.js?v=21b3c698';
-import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=21b3c698';
-import { randomAvatar, encodeAvatar } from './avatar.js?v=21b3c698';
+import { html, render, useState, useEffect, useRef, Av, Icone, Modal, Avisos, Segmento, usePerfil, avisar, irPara } from './ui/base.js?v=780ee156';
+import { perfil, nivelDe, PAPEIS } from './perfil.js?v=780ee156';
+import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js?v=780ee156';
+import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js?v=780ee156';
+import { SalaRobo } from './sala-robo.js?v=780ee156';
+import { guarda, guardaDaAba, ehCelular, navegadorSemLegenda, copiar } from './plataforma.js?v=780ee156';
+import { LINK_DA_PAGINA } from './config.js?v=780ee156';
+import { SkinTela } from './ui/skin.js?v=780ee156';
+import { PontosTela } from './ui/pontos.js?v=780ee156';
+import { DicionarioTela } from './ui/dicionario.js?v=780ee156';
+import { TreinoTela } from './ui/treino.js?v=780ee156';
+import { MicTela, dataDaVersao } from './ui/mic.js?v=780ee156';
+import { ClipesTela, ClipeDoLink } from './ui/clipe.js?v=780ee156';
+import { VERSAO } from './versao.js?v=780ee156';
+import { destravarAudio, carregarSons, volumes } from './audio.js?v=780ee156';
+import { cortarBeat as pararBeat, destravarMusica, acertarVolume, prepararBeat } from './musica.js?v=780ee156';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=780ee156';
 
 const lerRota = () => {
   // link de clipe: o que vem depois de "clipe=" é o clipe inteiro (maiúscula e minúscula importam)
@@ -230,6 +231,7 @@ function irPraVersao(v) {
 
 function App() {
   const [nova, setNova] = useState(null); // saiu versão nova do jogo
+  const semLegenda = navegadorSemLegenda(); // Opera, Brave, Firefox: o navegador não escreve a rima falada
   const [rota, setRota] = useState(lerRota);
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState(null);
@@ -369,6 +371,10 @@ function App() {
         <span class="nv">Nv ${nivelDe(p.xp).n}</span>
       </button>
     </header>
+    ${semLegenda && html`<div class="faixa-versao aviso-navegador" role="status">
+      <span>No ${semLegenda} o jogo não consegue ouvir a sua rima. Abre no <b>Google Chrome</b> (ou no Edge).</span>
+      <button type="button" class="btn pequeno" onClick=${async () => avisar((await copiar(LINK_DA_PAGINA)) ? 'Link copiado. Agora cola no Chrome.' : 'O link é ' + LINK_DA_PAGINA, 7000)}>Copiar o link</button>
+    </div>`}
     ${nova && html`<div class="faixa-versao" role="status">Saiu versão nova do jogo. <button type="button" class="btn pequeno" onClick=${() => irPraVersao(nova.v)}>Atualizar</button></div>`}
     <main class="principal" id="principal">${tela}</main>
     ${menu && html`<${Gaveta} rota=${rota} sala=${sala} aoFechar=${() => setMenu(false)} />`}

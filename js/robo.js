@@ -2,7 +2,7 @@
 // na mesma rima em que o adversário fechou. (Quando tem IA disponível, o treino usa ela; isto é o plano B
 // que funciona sempre.) É batalha: xingamento e ameaça são figurados, na rima. Sem ofensa a grupos
 // (raça, orientação, religião, deficiência) e sem falar de mãe ou família.
-import { chaveRima, ultimaPalavra, nivelRima } from './rima.js?v=21b3c698';
+import { chaveRima, ultimaPalavra, nivelRima } from './rima.js?v=780ee156';
 
 const BARRAS = `
 Cala a boca, moleque, tu rima sem direção

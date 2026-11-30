@@ -2143,6 +2143,11 @@ h3 svg {
   text-align: center;
 }
 
+.faixa-versao.aviso-navegador {
+  background: var(--rosa);
+  color: #fff;
+}
+
 .faixa-versao .btn {
   background: var(--tinta);
   color: var(--amarelo);

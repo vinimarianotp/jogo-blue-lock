@@ -1,9 +1,9 @@
 // robo-voz.js — a voz do Robô MC. Cada fala do repertório tem um áudio gravado (site/audio/robo/), então ele
 // tem voz em qualquer aparelho, sem depender da voz sintética do celular. Linha que veio da IA (não está no
 // repertório) cai na voz do aparelho.
-import { chaveDaFala } from './robo.js?v=21b3c698';
-import { DURACAO_DAS_FALAS } from './robo-falas.js?v=21b3c698';
-import { carregarAudio, tocarAudio } from './audio.js?v=21b3c698';
+import { chaveDaFala } from './robo.js?v=780ee156';
+import { DURACAO_DAS_FALAS } from './robo-falas.js?v=780ee156';
+import { carregarAudio, tocarAudio } from './audio.js?v=780ee156';
 
 const urlDa = (chave) => new URL(`../audio/robo/${chave}.mp3`, import.meta.url);
 

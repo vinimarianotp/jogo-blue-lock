@@ -4,7 +4,8 @@ import { perfil, nivelDe, PAPEIS } from './perfil.js';
 import { entrarNaSala, temSalaAoVivo, SalaLocal, novoCodigo, CODIGO_OK } from './sala.js';
 import { SalaTela, RoboTela, ligarSons, ligarPerfil } from './ui/sala.js';
 import { SalaRobo } from './sala-robo.js';
-import { guarda, guardaDaAba, ehCelular } from './plataforma.js';
+import { guarda, guardaDaAba, ehCelular, navegadorSemLegenda, copiar } from './plataforma.js';
+import { LINK_DA_PAGINA } from './config.js';
 import { SkinTela } from './ui/skin.js';
 import { PontosTela } from './ui/pontos.js';
 import { DicionarioTela } from './ui/dicionario.js';
@@ -230,6 +231,7 @@ function irPraVersao(v) {
 
 function App() {
   const [nova, setNova] = useState(null); // saiu versão nova do jogo
+  const semLegenda = navegadorSemLegenda(); // Opera, Brave, Firefox: o navegador não escreve a rima falada
   const [rota, setRota] = useState(lerRota);
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState(null);
@@ -369,6 +371,10 @@ function App() {
         <span class="nv">Nv ${nivelDe(p.xp).n}</span>
       </button>
     </header>
+    ${semLegenda && html`<div class="faixa-versao aviso-navegador" role="status">
+      <span>No ${semLegenda} o jogo não consegue ouvir a sua rima. Abre no <b>Google Chrome</b> (ou no Edge).</span>
+      <button type="button" class="btn pequeno" onClick=${async () => avisar((await copiar(LINK_DA_PAGINA)) ? 'Link copiado. Agora cola no Chrome.' : 'O link é ' + LINK_DA_PAGINA, 7000)}>Copiar o link</button>
+    </div>`}
     ${nova && html`<div class="faixa-versao" role="status">Saiu versão nova do jogo. <button type="button" class="btn pequeno" onClick=${() => irPraVersao(nova.v)}>Atualizar</button></div>`}
     <main class="principal" id="principal">${tela}</main>
     ${menu && html`<${Gaveta} rota=${rota} sala=${sala} aoFechar=${() => setMenu(false)} />`}

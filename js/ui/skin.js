@@ -1,7 +1,7 @@
 // ui/skin.js — ateliê da skin: monta o seu MC peça por peça.
-import { html, useState, Av, Icone, usePerfil, avisar } from './base.js?v=21b3c698';
-import { AVATAR_SLOTS, decodeAvatar, encodeAvatar, randomAvatar } from '../avatar.js?v=21b3c698';
-import { perfil } from '../perfil.js?v=21b3c698';
+import { html, useState, Av, Icone, usePerfil, avisar } from './base.js?v=780ee156';
+import { AVATAR_SLOTS, decodeAvatar, encodeAvatar, randomAvatar } from '../avatar.js?v=780ee156';
+import { perfil } from '../perfil.js?v=780ee156';
 
 const POSES = [
   { id: 'idle', nome: 'De boa' },

@@ -109,5 +109,19 @@ const avisos = (p) => p.locator('.aviso').allInnerTexts();
   ok((await p.locator('.no-ar-linha.abrindo').count()) === 0, 'e não fica mais preso em "abrindo"');
   await ctx.close();
 }
+// 6) Opera: o jogo avisa logo de cara (não deixa a pessoa esperando o microfone "abrir")
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 OPR/115.0.0.0' });
+  const p = await preparar(await ctx.newPage(), '[opera] ');
+  await p.goto(BASE + '?teste=1&inicia=a#treino');
+  await p.waitForSelector('.aviso-navegador', { timeout: 6000 });
+  const faixa = (await p.locator('.aviso-navegador').innerText()).replace(/\s+/g, ' ');
+  ok(/Opera/.test(faixa) && /Chrome/.test(faixa), 'Opera: aviso logo ao abrir (' + faixa.slice(0, 80) + ')');
+  await p.getByRole('button', { name: /Entrar no palco/ }).click();
+  await p.waitForSelector('.arena');
+  await p.waitForFunction(() => window.__sala.minhaVez(), null, { timeout: 9000 });
+  ok((await p.locator('.no-ar-linha.abrindo').count()) === 0 && (await p.getByText(/não escreve a rima/).count()) >= 1, 'Opera: no palco não fica em "abrindo": diz que este navegador não escreve a rima');
+  await ctx.close();
+}
 await b.close();
 relatorio();

@@ -1,6 +1,6 @@
 // ui/pontos.js — seu nível, XP e histórico (fica neste navegador).
-import { html, Av, usePerfil } from './base.js?v=21b3c698';
-import { nivelDe } from '../perfil.js?v=21b3c698';
+import { html, Av, usePerfil } from './base.js?v=780ee156';
+import { nivelDe } from '../perfil.js?v=780ee156';
 
 const quando = (t) => {
   const d = new Date(t);

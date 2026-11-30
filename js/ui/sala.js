@@ -1,20 +1,20 @@
 // ui/sala.js — a sala: lobby, palco da batalha e chave do campeonato.
-import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js?v=21b3c698';
-import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js?v=21b3c698';
-import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js?v=21b3c698';
-import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js?v=21b3c698';
-import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js?v=21b3c698';
-import { LIMITE_DA_SALA, chaveVez } from '../sala.js?v=21b3c698';
-import { porQueGanhou } from '../juri.js?v=21b3c698';
-import { ClipeTela } from './clipe.js?v=21b3c698';
-import { podeJulgar } from '../motor.js?v=21b3c698';
-import { copiar, usar } from '../plataforma.js?v=21b3c698';
-import { randomAvatar, encodeAvatar } from '../avatar.js?v=21b3c698';
-import { Confete, Plateia, Cenario, Moeda, marcarRima } from './efeitos.js?v=21b3c698';
-import { mapaDaBatalha } from '../mapas.js?v=21b3c698';
-import { useVoz, BotaoDeVoz } from './voz.js?v=21b3c698';
-import { LINK_DA_PAGINA } from '../config.js?v=21b3c698';
-import { modoDoMic, marcarBriga, ehCelular } from '../mic.js?v=21b3c698';
+import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js?v=780ee156';
+import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js?v=780ee156';
+import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js?v=780ee156';
+import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js?v=780ee156';
+import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js?v=780ee156';
+import { LIMITE_DA_SALA, chaveVez } from '../sala.js?v=780ee156';
+import { porQueGanhou } from '../juri.js?v=780ee156';
+import { ClipeTela } from './clipe.js?v=780ee156';
+import { podeJulgar } from '../motor.js?v=780ee156';
+import { copiar, usar } from '../plataforma.js?v=780ee156';
+import { randomAvatar, encodeAvatar } from '../avatar.js?v=780ee156';
+import { Confete, Plateia, Cenario, Moeda, marcarRima } from './efeitos.js?v=780ee156';
+import { mapaDaBatalha } from '../mapas.js?v=780ee156';
+import { useVoz, BotaoDeVoz } from './voz.js?v=780ee156';
+import { LINK_DA_PAGINA } from '../config.js?v=780ee156';
+import { modoDoMic, marcarBriga, ehCelular } from '../mic.js?v=780ee156';
 
 const nomeTime = (sala, bat, t) => {
   if (t === 'A' && bat.nA) return bat.nA;

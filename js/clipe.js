@@ -8,11 +8,11 @@
 //   montarRoteiro(reg)               -> { cenas, total (ms), batida (ms) }
 //   prepararDesenho(reg)             -> Promise<recursos>   (imagens do mapa e dos bonecos, letras carregadas)
 //   desenhar(ctx, roteiro, recursos, t)
-import { avatarSVG } from './avatar.js?v=21b3c698';
-import { mapaSVG, MAPAS } from './mapas.js?v=21b3c698';
-import { analisarVersos } from './rima.js?v=21b3c698';
-import { chaveDaFala } from './robo.js?v=21b3c698';
-import { DURACAO_DAS_FALAS } from './robo-falas.js?v=21b3c698';
+import { avatarSVG } from './avatar.js?v=780ee156';
+import { mapaSVG, MAPAS } from './mapas.js?v=780ee156';
+import { analisarVersos } from './rima.js?v=780ee156';
+import { chaveDaFala } from './robo.js?v=780ee156';
+import { DURACAO_DAS_FALAS } from './robo-falas.js?v=780ee156';
 
 /** Linha do Robô com voz gravada: quanto dura a fala (ms), ou 0. No clipe ela toca junto com o verso. */
 const duracaoDaFala = (texto) => DURACAO_DAS_FALAS[chaveDaFala(texto)] || 0;
