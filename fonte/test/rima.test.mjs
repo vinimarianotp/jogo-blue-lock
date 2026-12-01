@@ -58,8 +58,10 @@ test('timbre aberto × fechado rebaixa para nível 1', () => {
 test('rimas toantes / imperfeitas (nível 1)', () => {
   nivel('boca', 'moda', 1);
   nivel('vida', 'rima', 1);
-  nivel('falar', 'lá', 1);            // r final do infinitivo não pesa
-  nivel('mulher', 'café', 1);
+  // na fala (e no rap) o r do fim some: "falar" soa "falá" e rima cheio com "lá"; "fuder" com "você"
+  nivel('falar', 'lá', 2);
+  nivel('mulher', 'café', 2);
+  nivel('fuder', 'você', 2);
   nivel('leite', 'sete', 1);
   nivel('casa', 'mala', 1);
   nivel('carro', 'caro', 1);

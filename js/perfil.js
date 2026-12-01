@@ -1,6 +1,6 @@
 // perfil.js — quem é você neste navegador: nome, skin, papel preferido e pontos.
-import { guarda, guardaDaAba, idAleatorio } from './plataforma.js?v=780ee156';
-import { randomAvatar, encodeAvatar } from './avatar.js?v=780ee156';
+import { guarda, guardaDaAba, idAleatorio } from './plataforma.js?v=a847cb72';
+import { randomAvatar, encodeAvatar } from './avatar.js?v=a847cb72';
 
 const TITULOS = ['Novato da roda', 'MC de praça', 'Rimador', 'Linha de frente', 'Dono da punchline', 'Monstro do improviso', 'Lenda da batalha'];
 

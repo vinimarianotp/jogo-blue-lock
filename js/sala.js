@@ -9,19 +9,19 @@
 //
 // As duas têm a mesma cara pra interface: estado, jogadores, ações e eventos.
 
-import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, ehBateVolta, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js?v=780ee156';
-import { analisarVersos } from './rima.js?v=780ee156';
-import { usar, idAleatorio, bytesJson } from './plataforma.js?v=780ee156';
-import { anotar } from './diario.js?v=780ee156';
-import { mapaDaBatalha } from './mapas.js?v=780ee156';
-import { porQueGanhou } from './juri.js?v=780ee156';
-import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe, medirResposta } from './juri.js?v=780ee156';
-import { aoBater } from './audio.js?v=780ee156';
-import { vozDisponivel, criarVozAoVivo } from './aovivo.js?v=780ee156';
-import { bpmDoBeat } from './musica.js?v=780ee156';
+import { Motor, estadoInicial, chaveVez, chaveRound, vezAtual, ordemDoRound, ehBateVolta, timeDe, juradosDe, podeRimar, podeJulgar, FECHO } from './motor.js?v=a847cb72';
+import { analisarVersos } from './rima.js?v=a847cb72';
+import { usar, idAleatorio, bytesJson } from './plataforma.js?v=a847cb72';
+import { anotar } from './diario.js?v=a847cb72';
+import { mapaDaBatalha } from './mapas.js?v=a847cb72';
+import { porQueGanhou } from './juri.js?v=a847cb72';
+import { medirFlow, montarPedido, montarDecisao, notaAutomatica, ajustarEncaixe, medirResposta } from './juri.js?v=a847cb72';
+import { aoBater } from './audio.js?v=a847cb72';
+import { vozDisponivel, criarVozAoVivo } from './aovivo.js?v=a847cb72';
+import { bpmDoBeat } from './musica.js?v=a847cb72';
 
 export const LIMITE_DA_SALA = 20; // no máximo 20 pessoas por sala (rimando, julgando ou assistindo)
-import { criarMedidorDeRitmo } from './ritmo.js?v=780ee156';
+import { criarMedidorDeRitmo } from './ritmo.js?v=a847cb72';
 
 /** No site (fora do Claude) dá pra usar o microfone de verdade: voz ao vivo e medida do beat. */
 const noSite = () => !!(window.claude && window.claude.web);

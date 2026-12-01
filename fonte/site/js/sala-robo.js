@@ -130,12 +130,15 @@ export class SalaRobo extends SalaLocal {
     const vivo = () => !this._fora && this._roboK === k && this.vezDoRobo() && chaveVez(this.bat) === k;
     const acabaEm = this.bat.fim;
     const bv = this.bateVolta();
+    this._roboAcabando = false;
+    // Um instante antes de responder: é quando o fim do seu verso (que o microfone entrega atrasado) termina de chegar.
+    const [fala] = await Promise.all([usar('tts').catch(() => null), espera(bv ? 380 : 800)]);
+    if (!vivo()) return;
     const meus = this._falaMinha ? this._falaMinha.versos.slice() : this._memoria;
     if (meus.length) this._memoria = meus;
-    this._roboAcabando = false;
     // os versos saem do repertório do Robô, que tem voz gravada (assim ele tem voz em qualquer aparelho)
     const linhas = vezDoRobo(meus, this.nivel, Math.random, { abrindo: !meus.length && this.bat.i === 0, bateVolta: bv });
-    const [, fala] = await Promise.all([prepararFalas(linhas), usar('tts').catch(() => null), espera(bv ? 350 : 800)]);
+    await Promise.race([prepararFalas(linhas), espera(2500)]);
     if (!vivo()) return;
     this._fala = fala;
     abafarBeat(0.4); // o beat abaixa pra voz dele aparecer

@@ -3,8 +3,8 @@
 // rima e nota) e a VOZ AO VIVO (a página captura o microfone e manda o som pra sala, e mede o encaixe no beat).
 // No computador os dois andam juntos. No celular eles brigam pelo mesmo microfone: com a página capturando, o
 // reconhecimento recebe silêncio (ou erro) e fecha sozinho. Então no celular vale um só, e o padrão é a legenda.
-import { perfil } from './perfil.js?v=780ee156';
-import { ehCelular } from './plataforma.js?v=780ee156';
+import { perfil } from './perfil.js?v=a847cb72';
+import { ehCelular } from './plataforma.js?v=a847cb72';
 
 let brigou = false; // nesta visita os dois brigaram também aqui: fica só a legenda
 

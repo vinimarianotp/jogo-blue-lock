@@ -121,6 +121,7 @@ export function montarRoteiro(reg) {
     // escolhe o trecho da ida com mais rima (os versos ficam na ordem em que foram ditos)
     const a = analisarVersos(versos);
     const marca = new Map(a.rimas.map((x) => [x.linha, x]));
+    const pares = new Set(a.rimas.map((x) => x.com)); // o verso que ABRE a rima: a palavra dele também acende
     let ini = 0;
     if (versos.length > porIda) {
       let melhor = -1;
@@ -142,7 +143,7 @@ export function montarRoteiro(reg) {
       // verso do Robô: a cena dura pelo menos o tempo da voz dele
       const voz = duracaoDaFala(texto);
       const d = Math.min(naBatida(650 + 200 * palavras.length, 2), batida * 6);
-      por({ tipo: 'verso', lado, nome, palavras, rima: m ? m.nivel : 0, combo: seguidas >= 2 ? seguidas + 1 : 0, fala: voz ? texto : '', d: voz ? Math.max(d, naBatida(voz + 150, 2)) : d });
+      por({ tipo: 'verso', lado, nome, palavras, rima: m ? m.nivel : 0, combo: seguidas >= 2 ? seguidas + 1 : 0, par: pares.has(ini + j), fala: voz ? texto : '', d: voz ? Math.max(d, naBatida(voz + 150, 2)) : d });
     });
   }
   if (rd && reg.r[rd - 1]) por({ tipo: 'nota', rd, d: naBatida(3000, 4) });
@@ -315,7 +316,7 @@ function versoNaTela(ctx, c, tl, sacode) {
       if (tl >= nasce) {
         const k = suave(entre(tl, nasce, nasce + 110));
         const ultima = i === n - 1;
-        const rimou = ultima && c.rima > 0;
+        const rimou = ultima && (c.rima > 0 || c.par); // só as palavras que rimam ficam em amarelo
         ctx.save();
         ctx.translate(x + item.w / 2, y);
         ctx.scale(1.28 - 0.28 * k, 1.28 - 0.28 * k);

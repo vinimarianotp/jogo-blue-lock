@@ -1,6 +1,6 @@
 // diario.js — caderninho do que acontece com o microfone e o som NESTE aparelho (fica só na memória da aba).
 // Serve pro "Teste do microfone": quando a voz não entra, o relatório mostra o que o aparelho fez de verdade.
-import { VERSAO } from './versao.js?v=780ee156';
+import { VERSAO } from './versao.js?v=a847cb72';
 
 const T0 = Date.now();
 const linhas = [];

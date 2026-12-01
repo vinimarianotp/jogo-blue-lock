@@ -72,7 +72,7 @@ const avisos = (p) => p.locator('.aviso').allInnerTexts();
   ok(await p.evaluate(() => window.__capturas >= 1 && window.__micDaPagina === 0), 'briga: a página pegou o microfone, a legenda caiu e o jogo soltou o microfone da página sozinho');
   ok(await p.evaluate(() => window.__mic() === 'listening'), 'briga: a legenda reabriu sozinha, sem novo toque');
   await p.evaluate(() => window.__ditar('Cheguei na batalha com o coração'));
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(2800); // verso sem par espera a rima; 2,5 s calado e ele fecha
   ok(await p.evaluate(() => window.__sala.versos.length === 1), 'briga: depois disso a legenda abriu e captou o verso (não fechou sozinho)');
   const a = (await avisos(p)).join(' | ');
   ok(/legenda/i.test(a), 'briga: e explicou o que fez (' + a.slice(0, 90) + ')');

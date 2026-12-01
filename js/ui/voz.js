@@ -1,74 +1,103 @@
 // ui/voz.js — a rima entra pela VOZ. O microfone é o ditado do Claude: a pessoa
 // fala, a plataforma devolve o texto (nunca o som). Não existe campo de digitar.
-import { html, useState, useEffect, useRef, Icone, avisar } from './base.js?v=780ee156';
-import { usar } from '../plataforma.js?v=780ee156';
-import { nivelRima, limpar } from '../rima.js?v=780ee156';
-import { anotar } from '../diario.js?v=780ee156';
-import { ondeTemLegenda } from '../mic.js?v=780ee156';
+import { html, useState, useEffect, useRef, Icone, avisar } from './base.js?v=a847cb72';
+import { usar } from '../plataforma.js?v=a847cb72';
+import { nivelRima, limpar } from '../rima.js?v=a847cb72';
+import { anotar } from '../diario.js?v=a847cb72';
+import { ondeTemLegenda } from '../mic.js?v=a847cb72';
 
 const MAX_PALAVRAS = 12; // um verso de batalha raramente passa disso
-const MIN_PALAVRAS = 4;
-const pesa = (p) => limpar(p).length >= 3; // "de", "que", "e" não fecham verso
+const MIN_PALAVRAS = 3;
+const ESPERA_RIMA = 16; // até esse tanto de palavras sem rima, espera a próxima frase antes de fechar o verso
+// palavrinhas que não fecham verso (ninguém rima em "de", "que", "vou")
+const FRACAS = new Set('de da do das dos e o a os as um uma uns que se te me lhe em no na nos nas pra pro pras pros por com sem eu tu ele ela mas ou ao aos é tá tô vai vou foi tem ser ter meu teu seu minha tua sua nem como quando porque onde isso essa esse'.split(' '));
+const PAUSA = '\u200b'; // marca invisível no fim da palavra depois da qual a pessoa respirou
+const pesa = (p) => {
+  const l = limpar(p);
+  return l.length >= 2 && !FRACAS.has(l);
+};
 
 /**
- * Fala comprida sem pontuação (o reconhecimento de voz do navegador não pontua, e quem rima sem respirar
- * manda vários versos de uma vez): quebra em versos procurando onde a rima fecha. Nada é cortado fora.
+ * Monta versos a partir do que o microfone vai entregando. O verso NÃO fecha onde a pessoa respira nem na
+ * vírgula: fecha onde a rima cai. Ex.: "hoje eu mato você / tá ligado que eu vou ganhar, você vai se fuder":
+ * "ganhar" fica no meio do verso; os fins são "você" e "fuder".
+ *   palavras: o que ainda não virou verso · alvo: a palavra que fechou o último verso (pra achar a rima seguinte)
+ *   tudo: não vem mais nada (a pessoa parou, a vez acabou): o que sobrar vira verso.
+ * -> { versos: [texto], resto: [palavras], alvo }
  */
-function quebrarPorRima(texto) {
-  const palavras = texto.split(' ').filter(Boolean);
-  if (palavras.length < 2 * MIN_PALAVRAS) return [texto];
-  const linhas = [];
+export function fecharVersos(palavras, alvo, tudo) {
+  const versos = [];
   let ini = 0;
-  let alvo = '';
-  while (palavras.length - ini >= 2 * MIN_PALAVRAS) {
+  const n = palavras.length;
+  const limpa = (p) => p.replace(/[.,;:!?\u200b]+$/g, '');
+  const fimDeFrase = (p) => /[.!?]\u200b?$/.test(p);
+  // a pessoa respirou depois desta palavra (fim de um trecho que o microfone entregou). Respiro + rima = fim de verso.
+  const respiro = (i) => palavras[i].endsWith(PAUSA) || (tudo && i === n - 1);
+  for (;;) {
+    const sobra = n - ini;
+    if (sobra <= 0) break;
     const de = ini + MIN_PALAVRAS - 1;
-    const ate = Math.min(ini + MAX_PALAVRAS - 1, palavras.length - MIN_PALAVRAS - 1);
+    const ate = Math.min(ini + MAX_PALAVRAS - 1, n - 1);
+    // Procura o melhor lugar pra fechar: rima cheia vale mais que rima fraca, e rima que cai num respiro vale
+    // mais ainda. Rima fraca solta no meio da frase ("mato" com "ligado") não fecha verso.
     let corte = -1;
-    // 1º: fecha onde rima com o fim do verso anterior
-    if (alvo) for (let e = de; e <= ate && corte < 0; e++) if (pesa(palavras[e]) && nivelRima(palavras[e], alvo) >= 1) corte = e;
-    // 2º: fecha numa palavra que vai rimar com outra logo adiante (o par do verso seguinte)
-    for (let e = de; e <= ate && corte < 0; e++) {
+    let melhor = 3.9;
+    // O primeiro lugar bom ganha (verso mais curto). Um lugar mais adiante só toma a vez se o primeiro era rima
+    // fraca e o de adiante for bem melhor; rima cheia achada primeiro não perde o lugar.
+    let cheia = false;
+    const ganha = (p, nivel) => {
+      if (corte >= 0 && (cheia || p <= melhor + 2.99)) return false;
+      if (p <= melhor) return false;
+      cheia = nivel >= 2;
+      return true;
+    };
+    for (let e = de; e <= ate; e++) {
       if (!pesa(palavras[e])) continue;
-      for (let f = e + MIN_PALAVRAS; f <= Math.min(e + MAX_PALAVRAS, palavras.length - 1); f++) {
-        if (pesa(palavras[f]) && nivelRima(palavras[e], palavras[f]) >= 1) {
+      const w = limpa(palavras[e]);
+      // fecha rimando com o fim do verso anterior
+      const comAnterior = alvo ? nivelRima(w, alvo) : 0;
+      if (comAnterior) {
+        const p = comAnterior * 2 + (respiro(e) ? 3 : 0) + 0.5;
+        if (ganha(p, comAnterior)) {
+          melhor = p;
           corte = e;
-          break;
+        }
+      }
+      // fecha numa palavra que rima com outra mais adiante (o par, no verso seguinte).
+      // Repetir a palavra que fechou o verso anterior não abre verso novo ("...você / ...você vai se fuder").
+      if (alvo && limpar(w) === limpar(alvo)) continue;
+      for (let f = e + MIN_PALAVRAS; f <= Math.min(e + MAX_PALAVRAS, n - 1); f++) {
+        if (!pesa(palavras[f])) continue;
+        const nivel = nivelRima(w, limpa(palavras[f]));
+        if (!nivel) continue;
+        const p = nivel * 2 + (respiro(e) ? 3 : 0) + (respiro(f) ? 2 : 0);
+        if (ganha(p, nivel)) {
+          melhor = p;
+          corte = e;
         }
       }
     }
-    // sem rima à vista: se o que sobrou cabe num verso, fica inteiro; senão, verso de tamanho médio
     if (corte < 0) {
-      if (palavras.length - ini <= MAX_PALAVRAS) break;
-      corte = Math.min(ini + 7, ate);
+      // sem rima à vista: se ainda pode vir mais fala, espera (o par pode estar na próxima frase)
+      if (!tudo && sobra <= ESPERA_RIMA) break;
+      if (tudo && sobra <= MAX_PALAVRAS) corte = n - 1;
+      else {
+        // comprido demais sem rima: fecha num respiro ou fim de frase, ou num tamanho médio
+        for (let e = Math.min(ini + MAX_PALAVRAS - 1, n - 1); e >= de && corte < 0; e--) if (palavras[e].endsWith(PAUSA) || fimDeFrase(palavras[e])) corte = e;
+        if (corte < 0) corte = Math.min(ini + 7, n - 1);
+      }
     }
-    linhas.push(palavras.slice(ini, corte + 1).join(' '));
-    alvo = palavras[corte];
+    const linha = palavras.slice(ini, corte + 1).join(' ').replace(/\u200b/g, '').replace(/[,;:\s]+$/g, '');
+    if (linha) versos.push(linha.slice(0, 100));
+    alvo = limpa(palavras[corte]);
     ini = corte + 1;
   }
-  if (ini < palavras.length) linhas.push(palavras.slice(ini).join(' '));
-  return linhas;
+  return { versos, resto: palavras.slice(ini), alvo };
 }
 
-/** Quebra um trecho ditado em versos: nas pausas que o ditado marca com pontuação e, sem pontuação, onde a rima fecha. */
+/** Quebra um trecho inteiro em versos de uma vez (o mesmo corte por rima, sem esperar mais fala). */
 export function emVersos(texto) {
-  const pedacos = String(texto || '')
-    .replace(/\s+/g, ' ')
-    .split(/(?<=[.!?;:])\s+|,\s+/)
-    .map((p) => p.trim().replace(/^[,.;:!?\s]+|[,;:\s]+$/g, ''))
-    .filter(Boolean);
-  const versos = [];
-  let atual = '';
-  const fechar = () => {
-    if (atual) for (const l of quebrarPorRima(atual)) versos.push(l.slice(0, 100));
-    atual = '';
-  };
-  for (const p of pedacos) {
-    atual = atual ? `${atual}, ${p}` : p;
-    // verso muito curto gruda no próximo; muito longo fecha
-    if (atual.split(' ').length >= 4 || atual.length > 60) fechar();
-  }
-  fechar();
-  return versos;
+  return fecharVersos(String(texto || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean), '', true).versos;
 }
 
 /** O fim do que está sendo dito agora (o começo já passou: quem olha a tela quer ver a última palavra). */
@@ -105,13 +134,48 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
   const [parcial, setParcial] = useState('');
   const cb = useRef({});
   cb.current = { aoVerso, aoParcial, aoProblema };
-  const ref = useRef({ ditado: null, solto: '', limpar: [], pediuParar: true, ouviu: false });
+  const ref = useRef({ ditado: null, solto: '', limpar: [], pediuParar: true, ouviu: false, pendente: [], alvo: '', tFecha: null });
   useEffect(() => {
     if (!ligado) return undefined; // quem só assiste não pede microfone nenhum
     let vivo = true;
     const r = ref.current;
+    // O que o microfone entrega vai se juntando; o verso só sai quando a rima fecha (ou quando a pessoa para).
+    const soltarVersos = (tudo) => {
+      const x = fecharVersos(r.pendente, r.alvo, tudo);
+      r.pendente = x.resto;
+      r.alvo = x.alvo;
+      for (const v of x.versos) cb.current.aoVerso && cb.current.aoVerso(v);
+      mostrar();
+    };
+    const mostrar = () => {
+      const t = [...r.pendente, r.solto].filter(Boolean).join(' ').replace(/\u200b/g, '');
+      setParcial(t);
+      if (cb.current.aoParcial) cb.current.aoParcial(t);
+    };
+    const agendar = () => {
+      clearTimeout(r.tFecha);
+      r.tFecha = r.pendente.length ? setTimeout(() => soltarVersos(true), 2500) : null; // 2,5 s calado: fecha o que sobrou
+    };
     const entregar = (texto) => {
-      for (const v of emVersos(texto)) cb.current.aoVerso && cb.current.aoVerso(v);
+      const novas = String(texto || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      if (!novas.length) return;
+      novas[novas.length - 1] += PAUSA; // o microfone entregou até aqui: foi onde a pessoa respirou
+      r.pendente = r.pendente.concat(novas);
+      // a vez já acabou (só está chegando o fim do verso): não espera rima nenhuma, entrega já
+      soltarVersos(!!r.semEspera);
+      agendar();
+    };
+    r.fecharTudo = () => {
+      clearTimeout(r.tFecha);
+      r.tFecha = null;
+      soltarVersos(true);
+    };
+    r.descartar = () => {
+      clearTimeout(r.tFecha);
+      r.tFecha = null;
+      r.pendente = [];
+      r.solto = '';
+      mostrar();
     };
     usar('dictation').then((d) => {
       if (!vivo) return;
@@ -126,24 +190,23 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
             r.textoEm = Date.now();
           }
           r.solto = t;
-          setParcial(t);
-          if (cb.current.aoParcial) cb.current.aoParcial(t);
+          mostrar();
+          if (t && r.tFecha) agendar(); // ainda está falando: não fecha o que sobrou
         }),
         d.onFinal((e) => {
           anotar('mic', 'verso com ' + String(e.text || '').trim().split(/\s+/).filter(Boolean).length + ' palavras');
           r.ouviu = true;
           r.textoEm = Date.now();
           r.solto = '';
-          setParcial('');
           entregar(e.text);
         }),
         d.onState((e) => {
           // fechou com um pedaço ainda sem virar verso: ele vale (era o fim da rima)
-          if (e.state === 'idle' && r.solto) {
+          if (e.state === 'idle') {
             const t = r.solto;
             r.solto = '';
-            setParcial('');
-            entregar(t);
+            if (t) entregar(t);
+            if (r.fecharTudo) r.fecharTudo(); // microfone fechou: o que sobrou vira verso
           }
           anotar('mic', 'estado ' + e.state + (e.reason ? ' (' + e.reason + ')' : '') + (e.state === 'idle' && !r.pediuParar ? ' SEM NINGUÉM PEDIR' : ''));
           setEstado(e.state);
@@ -238,18 +301,36 @@ export function useVoz({ aoVerso, aoParcial, aoProblema, ligado = true }) {
   const cortar = (guarda) => {
     const r = ref.current;
     const d = r.ditado;
-    if (!d || typeof d.cut !== 'function' || !d.active()) return false;
+    if (!d || typeof d.cut !== 'function' || !d.active()) {
+      // microfone que não sabe cortar: pelo menos o que já chegou e ainda não era verso é resolvido aqui
+      if (guarda) r.fecharTudo && r.fecharTudo();
+      else r.descartar && r.descartar();
+      r.semEspera = !!guarda;
+      if (!guarda) r.alvo = '';
+      return false;
+    }
     anotar('mic', guarda ? 'corte: fecha o que estava no ar' : 'corte: descarta o que veio antes');
     const feito = d.cut({ keep: !!guarda });
-    if (feito && !guarda) {
-      r.solto = '';
-      setParcial('');
-    }
+    // o que já tinha chegado e ainda não era verso: fecha agora (era de quem rimava) ou joga fora
+    if (guarda) r.fecharTudo && r.fecharTudo();
+    else r.descartar && r.descartar();
+    // fechou a vez: o que ainda chegar é rabo de verso e sai na hora; começou a minha: volta a esperar a rima
+    r.semEspera = !!guarda;
+    if (!guarda) r.alvo = '';
     return !!feito;
   };
   /** Quando chegou o último texto do microfone (0 = nunca): serve pra notar uma legenda aberta mas surda. */
   const ultimoTexto = () => ref.current.textoEm || 0;
-  return { cortar, ultimoTexto, pronto: ditado === undefined ? null : !!ditado, estado, ouvindo, abrindo: estado === 'starting', noAr: estado === 'listening', fechando: estado === 'finishing', parcial, alternar, abrir, parar };
+  /** A palavra em que o adversário fechou (bate-volta): se eu devolver nessa rima, o verso fecha na hora. */
+  const rimarCom = (palavra) => {
+    ref.current.alvo = String(palavra || '');
+  };
+  /** Começou uma vez nova neste microfone: volta a montar verso esperando a rima (alvo = palavra do adversário, no bate-volta). */
+  const novaVez = (alvo) => {
+    ref.current.semEspera = false;
+    ref.current.alvo = String(alvo || '');
+  };
+  return { cortar, rimarCom, novaVez, ultimoTexto, pronto: ditado === undefined ? null : !!ditado, estado, ouvindo, abrindo: estado === 'starting', noAr: estado === 'listening', fechando: estado === 'finishing', parcial, alternar, abrir, parar };
 }
 
 /**

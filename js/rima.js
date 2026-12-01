@@ -477,6 +477,9 @@ export function nivelRima(a, b) {
   const x = info(a), y = info(b);
   if (!x || !y || x.forma === y.forma) return 0;
   if (x.P === y.P) return x.timbre && y.timbre && x.timbre !== y.timbre ? 1 : 2;
+  // Na fala (e no rap) o R do fim some: "fuder" soa "fudê" e rima cheio com "você"; "ganhar" com "lá".
+  const semR = (p) => (/^[aeiou]r$/.test(p) ? p[0] : p);
+  if (semR(x.P) === semR(y.P)) return x.timbre && y.timbre && x.timbre !== y.timbre ? 1 : 2;
   return x.T === y.T ? 1 : 0;
 }
 

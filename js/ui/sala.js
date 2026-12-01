@@ -1,20 +1,20 @@
 // ui/sala.js — a sala: lobby, palco da batalha e chave do campeonato.
-import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js?v=780ee156';
-import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js?v=780ee156';
-import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js?v=780ee156';
-import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js?v=780ee156';
-import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js?v=780ee156';
-import { LIMITE_DA_SALA, chaveVez } from '../sala.js?v=780ee156';
-import { porQueGanhou } from '../juri.js?v=780ee156';
-import { ClipeTela } from './clipe.js?v=780ee156';
-import { podeJulgar } from '../motor.js?v=780ee156';
-import { copiar, usar } from '../plataforma.js?v=780ee156';
-import { randomAvatar, encodeAvatar } from '../avatar.js?v=780ee156';
-import { Confete, Plateia, Cenario, Moeda, marcarRima } from './efeitos.js?v=780ee156';
-import { mapaDaBatalha } from '../mapas.js?v=780ee156';
-import { useVoz, BotaoDeVoz } from './voz.js?v=780ee156';
-import { LINK_DA_PAGINA } from '../config.js?v=780ee156';
-import { modoDoMic, marcarBriga, ehCelular } from '../mic.js?v=780ee156';
+import { html, useState, useEffect, useRef, useMemo, Av, Icone, Segmento, Modal, useSala, useTique, usePerfil, avisar, irPara, mmss } from './base.js?v=a847cb72';
+import { roundsParaVencer, ordemDoRound, podeRimar, nomeDaFase, posicaoNaChave, proximaLutaDaChave, DUR } from '../motor.js?v=a847cb72';
+import { perfil, PAPEIS, nomeDoPapel } from '../perfil.js?v=a847cb72';
+import { BEATS, som, torcida, destravarAudio, volumes } from '../audio.js?v=a847cb72';
+import { soltarBeat, cortarBeat, beatNoAr, nomeDaMusica, carregarMusica, tirarMusica, podeYouTube, idDoYouTube, ehLink, linkDoBeat, prepararBeat, LISTA_DE_BEATS, bpmDaMinhaMusica, acertarVolume } from '../musica.js?v=a847cb72';
+import { LIMITE_DA_SALA, chaveVez } from '../sala.js?v=a847cb72';
+import { porQueGanhou } from '../juri.js?v=a847cb72';
+import { ClipeTela } from './clipe.js?v=a847cb72';
+import { podeJulgar } from '../motor.js?v=a847cb72';
+import { copiar, usar } from '../plataforma.js?v=a847cb72';
+import { randomAvatar, encodeAvatar } from '../avatar.js?v=a847cb72';
+import { Confete, Plateia, Cenario, Moeda, marcarRima } from './efeitos.js?v=a847cb72';
+import { mapaDaBatalha } from '../mapas.js?v=a847cb72';
+import { useVoz, BotaoDeVoz } from './voz.js?v=a847cb72';
+import { LINK_DA_PAGINA } from '../config.js?v=a847cb72';
+import { modoDoMic, marcarBriga, ehCelular } from '../mic.js?v=a847cb72';
 
 const nomeTime = (sala, bat, t) => {
   if (t === 'A' && bat.nA) return bat.nA;
@@ -719,6 +719,12 @@ function useMicDaBatalha(sala) {
     const f = sala._fechando;
     if (antes && f && f.k === antes && sala._ehMeu(f.pid)) sala.fecharNaVoz(() => voz.cortar(true));
     else if (kVez && sala.minhaVez()) voz.cortar(false);
+    // Vez nova neste microfone: volta a montar verso esperando a rima. No bate-volta, se eu devolver na rima em
+    // que o outro fechou, o verso fecha na hora (não espera o próximo).
+    if (kVez && sala.minhaVez()) {
+      const antesDele = sala.bateVolta() && sala.versosAntes && sala.versosAntes.lista.length ? sala.versosAntes.lista[sala.versosAntes.lista.length - 1].texto.trim().split(/\s+/).pop() : '';
+      voz.novaVez(antesDele);
+    }
   }, [kVez]);
   // abriu o microfone com a vez já rolando: um bip avisa a hora em que ele começou a ouvir de verdade
   useEffect(() => {

@@ -1159,23 +1159,31 @@
       // ainda não fecharam. No Android os "fechados de mentira" ficam pra trás na lista: só olho do que mudou em diante.
       const de = 0;
       // depois de um corte (cut): as primeiras `s.pular` palavras do que ainda vai fechar já foram entregues ou descartadas
-      const semCortadas = (texto, gasta) => {
+      // O corte vale pro resultado que estava aberto na hora do corte (s.corteEm); se o reconhecedor largou aquele
+      // e abriu outro, o corte não se aplica mais.
+      const semCortadas = (texto, gasta, indice) => {
         if (!s.pular) return texto;
+        if (indice > s.corteEm) {
+          s.pular = 0;
+          return texto;
+        }
         const w = texto.split(' ').filter(Boolean);
         const tira = Math.min(s.pular, w.length);
         if (gasta) s.pular -= tira;
         return w.slice(tira).join(' ');
       };
+      let abertoEm = -1;
       for (let i = de; i < res.length; i++) {
         const alt = res[i] && res[i][0];
         if (!alt || s.fechados.has(i)) continue;
         let t = String(alt.transcript || '');
         if (!res[i].isFinal || (android && alt.confidence === 0)) {
+          if (abertoEm < 0) abertoEm = i;
           interino += t;
           continue;
         }
         s.fechados.add(i); // cada resultado fechado sai uma vez só
-        t = semCortadas(t.replace(/\s+/g, ' ').trim(), true);
+        t = semCortadas(t.replace(/\s+/g, ' ').trim(), true, i);
         if (!t) continue;
         if (android) {
           const antes = s.dito;
@@ -1191,7 +1199,8 @@
         curtas = 0;
       }
       for (const t of finais) mandarFinal(t);
-      mandarParcial(semCortadas(interino.replace(/\s+/g, ' ').trim(), false));
+      s.abertoEm = abertoEm; // qual resultado está em aberto agora (pro corte saber a quem se aplica)
+      mandarParcial(semCortadas(interino.replace(/\s+/g, ' ').trim(), false, abertoEm < 0 ? Infinity : abertoEm));
     }
 
     /**
@@ -1217,6 +1226,7 @@
       const t = parcial;
       if (!t) return true;
       s.pular = (s.pular || 0) + t.split(' ').filter(Boolean).length;
+      s.corteEm = s.abertoEm >= 0 ? s.abertoEm : Infinity;
       mandarParcial('');
       if (keep) mandarFinal(t);
       return true;
@@ -1272,7 +1282,7 @@
 
     function abrirSessao(auto) {
       const r = new (classeDeDitado())();
-      const s = { r, fechados: new Set(), dito: '', hipotese: '', pausa: null, pular: 0, comecou: 0, erro: '', auto: !!auto };
+      const s = { r, fechados: new Set(), dito: '', hipotese: '', pausa: null, pular: 0, corteEm: Infinity, abertoEm: -1, comecou: 0, erro: '', auto: !!auto };
       r.lang = lingua;
       r.continuous = true;
       r.interimResults = true;

@@ -1,11 +1,11 @@
 // ui/clipe.js — tocar o clipe da batalha, salvar dentro do jogo, baixar em vídeo e publicar por link.
-import { html, useState, useEffect, useRef, Icone, avisar, irPara } from './base.js?v=780ee156';
-import { montarRoteiro, prepararDesenho, desenhar, codificar, decodificar, validar, LARGURA, ALTURA } from '../clipe.js?v=780ee156';
-import { bufferDoBeat, cortarBeat, destravarMusica } from '../musica.js?v=780ee156';
-import { destravarAudio } from '../audio.js?v=780ee156';
-import { audioDaFala } from '../robo-voz.js?v=780ee156';
-import { guarda, copiar } from '../plataforma.js?v=780ee156';
-import { LINK_DA_PAGINA } from '../config.js?v=780ee156';
+import { html, useState, useEffect, useRef, Icone, avisar, irPara } from './base.js?v=a847cb72';
+import { montarRoteiro, prepararDesenho, desenhar, codificar, decodificar, validar, LARGURA, ALTURA } from '../clipe.js?v=a847cb72';
+import { bufferDoBeat, cortarBeat, destravarMusica } from '../musica.js?v=a847cb72';
+import { destravarAudio } from '../audio.js?v=a847cb72';
+import { audioDaFala } from '../robo-voz.js?v=a847cb72';
+import { guarda, copiar } from '../plataforma.js?v=a847cb72';
+import { LINK_DA_PAGINA } from '../config.js?v=a847cb72';
 
 // ------------------------------------------------------------------ galeria (fica neste aparelho)
 

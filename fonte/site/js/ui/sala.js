@@ -719,6 +719,12 @@ function useMicDaBatalha(sala) {
     const f = sala._fechando;
     if (antes && f && f.k === antes && sala._ehMeu(f.pid)) sala.fecharNaVoz(() => voz.cortar(true));
     else if (kVez && sala.minhaVez()) voz.cortar(false);
+    // Vez nova neste microfone: volta a montar verso esperando a rima. No bate-volta, se eu devolver na rima em
+    // que o outro fechou, o verso fecha na hora (não espera o próximo).
+    if (kVez && sala.minhaVez()) {
+      const antesDele = sala.bateVolta() && sala.versosAntes && sala.versosAntes.lista.length ? sala.versosAntes.lista[sala.versosAntes.lista.length - 1].texto.trim().split(/\s+/).pop() : '';
+      voz.novaVez(antesDele);
+    }
   }, [kVez]);
   // abriu o microfone com a vez já rolando: um bip avisa a hora em que ele começou a ouvir de verdade
   useEffect(() => {

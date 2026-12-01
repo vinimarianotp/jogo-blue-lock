@@ -2,13 +2,13 @@
 // É a sala de "mesmo aparelho" com dois MCs: você e o Robô. O Robô joga a vez dele sozinho (responde ao que
 // você rimou, fala em voz alta e os versos entram no placar como os de qualquer MC), ninguém vota na mão:
 // quem dá a nota e decide é o jurado do jogo (a IA quando tem; senão o jurado automático).
-import { SalaLocal } from './sala.js?v=780ee156';
-import { chaveVez } from './motor.js?v=780ee156';
-import { usar } from './plataforma.js?v=780ee156';
-import { vezDoRobo } from './robo.js?v=780ee156';
-import { falarGravado, calarGravado, prepararFalas } from './robo-voz.js?v=780ee156';
-import { abafarBeat } from './musica.js?v=780ee156';
-import { AVATAR_DO_ROBO } from './avatar.js?v=780ee156';
+import { SalaLocal } from './sala.js?v=a847cb72';
+import { chaveVez } from './motor.js?v=a847cb72';
+import { usar } from './plataforma.js?v=a847cb72';
+import { vezDoRobo } from './robo.js?v=a847cb72';
+import { falarGravado, calarGravado, prepararFalas } from './robo-voz.js?v=a847cb72';
+import { abafarBeat } from './musica.js?v=a847cb72';
+import { AVATAR_DO_ROBO } from './avatar.js?v=a847cb72';
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -130,12 +130,15 @@ export class SalaRobo extends SalaLocal {
     const vivo = () => !this._fora && this._roboK === k && this.vezDoRobo() && chaveVez(this.bat) === k;
     const acabaEm = this.bat.fim;
     const bv = this.bateVolta();
+    this._roboAcabando = false;
+    // Um instante antes de responder: é quando o fim do seu verso (que o microfone entrega atrasado) termina de chegar.
+    const [fala] = await Promise.all([usar('tts').catch(() => null), espera(bv ? 380 : 800)]);
+    if (!vivo()) return;
     const meus = this._falaMinha ? this._falaMinha.versos.slice() : this._memoria;
     if (meus.length) this._memoria = meus;
-    this._roboAcabando = false;
     // os versos saem do repertório do Robô, que tem voz gravada (assim ele tem voz em qualquer aparelho)
     const linhas = vezDoRobo(meus, this.nivel, Math.random, { abrindo: !meus.length && this.bat.i === 0, bateVolta: bv });
-    const [, fala] = await Promise.all([prepararFalas(linhas), usar('tts').catch(() => null), espera(bv ? 350 : 800)]);
+    await Promise.race([prepararFalas(linhas), espera(2500)]);
     if (!vivo()) return;
     this._fala = fala;
     abafarBeat(0.4); // o beat abaixa pra voz dele aparecer

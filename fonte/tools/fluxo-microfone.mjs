@@ -69,7 +69,7 @@ const LENTO = 'abre=1200&fecha=1000';
   // começa a falar um pouco antes do gongo e fecha depois: a primeira palavra não se perde
   await p.waitForFunction(() => window.__sala.bat.et === 'vez', null, { timeout: 8000 });
   await p.evaluate(() => window.__ditar('Cheguei na batalha com o coração'));
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(2800); // verso sem par espera a rima; 2,5 s calado e ele fecha sozinho
   const primeiro = await p.evaluate(() => ({ pid: window.__sala.vez().pid, n: window.__sala.versos.length }));
   ok(primeiro.n === 1, 'mesmo aparelho: o verso dito logo no começo da vez entrou');
   // gongo no meio do verso: o texto chega 1,5 s depois e ainda vale pra quem estava rimando
@@ -149,9 +149,9 @@ const LENTO = 'abre=1200&fecha=1000';
   await outro.evaluate(() => window.__ditar('Respondo na lata sem enrolação'));
   // rimou 15 segundos sem respirar: chega tudo de uma vez, sem pontuação. Tem que virar vários versos e nenhum se perder.
   await outro.evaluate(() => window.__ditar('eu venho da quebrada onde o bicho pega de madrugada não tenho medo de nada minha rima é pesada e tu fica calada porque aqui é porrada cheguei na batalha com o coração minha rima é pura emoção solto o verso e vira canção tu não aguenta a pressão'));
-  await mc.waitForFunction(() => window.__sala.versos.length >= 11, null, { timeout: 5000 }).catch(() => {});
+  await mc.waitForFunction(() => window.__sala.versos.length >= 8 && /pressão$/.test(window.__sala.versos[window.__sala.versos.length - 1].texto), null, { timeout: 6000 }).catch(() => {});
   const longos = await mc.evaluate(() => window.__sala.versos.map((v) => v.texto));
-  ok(longos.length === 11 && /pressão$/.test(longos[10]) && /quebrada$/.test(longos[1]), 'online: fala comprida sem pausa virou ' + (longos.length - 1) + ' versos e todos chegaram na sala');
+  ok(longos.length >= 8 && longos.slice(1).join(' ').split(' ').length === 49 && /pressão$/.test(longos[longos.length - 1]) && /quebrada$/.test(longos[1]), 'online: fala comprida sem pausa virou ' + (longos.length - 1) + ' versos, sem perder palavra, e todos chegaram na sala');
   const riLongo = await A.evaluate(() => window.__sala.bat.ri.slice());
   ok(Math.max(...riLongo) >= 8, 'online: e as rimas dela contaram no placar (' + riLongo.join(' x ') + ')');
   await A.evaluate(() => window.__sala.pular());
