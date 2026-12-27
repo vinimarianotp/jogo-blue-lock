@@ -14,3 +14,4 @@ Jogo de batalha de rima online, com personagens em pixel.
 - A raiz é o site publicado (o GitHub Pages serve daqui). Não edite à mão.
 - `fonte/` é o projeto: código, testes e ferramentas. Veja `fonte/README.md`.
 - O jogo Blue Lock que ficava aqui está guardado, inteiro, no ramo `blue-lock-guardado`.
+- `olho-de-vorath/` é outro jogo, separado: Olho de Vorath, RPG 3D de história para celular (Godot). Jogar: https://vinimarianotp.github.io/jogo-blue-lock/olho-de-vorath/ . A pasta é o jogo já montado; o `publicar-no-repo.sh` da Batalha de Rima não mexe nela.
