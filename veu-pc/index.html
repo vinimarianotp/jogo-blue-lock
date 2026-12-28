@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O Véu das Cinzas para PC e notebook</title>
+<meta name="description" content="Baixe O Véu das Cinzas para Windows. Teclado e mouse, sem instalar nada.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icone.png">
+<style>
+@font-face{font-family:Titulo;src:url(titulo.ttf);font-display:swap}
+@font-face{font-family:Texto;src:url(texto.ttf);font-display:swap}
+:root{--osso:#d9d2c0;--apagado:#9a927f;--ouro:#c9a462;--brasa:#e06a2a;--linha:#3a3226}
+*{box-sizing:border-box}
+html{background:#000;color:var(--osso);font:20px/1.5 Texto,Georgia,serif;-webkit-text-size-adjust:100%}
+body{margin:0}
+.capa{overflow:hidden}
+.topo{display:block;width:100%;max-width:1400px;height:auto;margin:0 auto}
+main{max-width:860px;margin:0 auto;padding:0 max(22px,env(safe-area-inset-right)) 80px max(22px,env(safe-area-inset-left))}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h2{font:700 24px/1.25 Titulo,serif;color:var(--ouro);margin:0 0 14px}
+.baixar{text-align:center;margin:-10px 0 54px}
+.sub{margin:0 0 24px;color:var(--osso);font-size:22px}
+button{font:700 24px/1.2 Titulo,serif;color:#f3ead6;background:#2a1208;border:1px solid var(--brasa);border-radius:3px;padding:18px 34px;min-height:64px;cursor:pointer;max-width:100%}
+button:hover{background:#421b0a}
+button:active{background:#5a240c}
+button:focus-visible{outline:3px solid var(--ouro);outline-offset:4px}
+button:disabled{cursor:default;background:#17110d;border-color:var(--linha);color:var(--apagado)}
+.info{color:var(--apagado);margin:14px 0 0;font-size:18px}
+progress{display:block;width:min(460px,100%);height:8px;margin:22px auto 0;appearance:none;border:0;background:#1d1812;border-radius:4px;overflow:hidden}
+progress::-webkit-progress-bar{background:#1d1812}
+progress::-webkit-progress-value{background:var(--brasa)}
+progress::-moz-progress-bar{background:var(--brasa)}
+#estado{min-height:30px;margin:12px 0 0;font-variant-numeric:tabular-nums}
+#estado.erro{color:#ff9d7a}
+[hidden]{display:none!important}
+section{margin:0 0 50px}
+ol{margin:0;padding:0 0 0 28px}
+li{margin:0 0 10px;padding-left:6px}
+li::marker{color:var(--ouro);font-family:Titulo,serif}
+b{color:#f3ead6;font-weight:400}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:9px 24px;margin:0}
+dt{color:#f3ead6}
+dd{margin:0;color:var(--osso)}
+figure{margin:0 0 50px}
+img.jogo{display:block;width:100%;height:auto;border-radius:3px}
+a{color:var(--ouro)}
+@media (max-width:560px){html{font-size:18px}.topo{width:150%;max-width:none;margin-left:-25%}.baixar{margin-top:6px}button{font-size:20px;padding:16px 20px}dl{gap:9px 16px}}
+</style>
+</head>
+<body>
+<div class="capa"><img class="topo" src="topo.jpg" width="1600" height="620" alt=""></div>
+<main>
+<h1>O Véu das Cinzas para PC e notebook</h1>
+
+<div class="baixar">
+  <div id="pc">
+    <p class="sub">O jogo inteiro no computador, com teclado e mouse.</p>
+    <button id="botao" type="button">Baixar para Windows</button>
+    <p class="info">Windows 10 ou 11, 64 bits. 229 MB. Não precisa instalar.</p>
+    <progress id="barra" max="1" value="0" hidden aria-label="Quanto já baixou"></progress>
+    <p id="estado" role="status"></p>
+  </div>
+  <div id="cel" hidden>
+    <p class="sub">Este arquivo só abre no Windows. Copie o endereço e abra no seu notebook.</p>
+    <button id="copiar" type="button">Copiar o endereço</button>
+    <p id="copiado" class="info" role="status">vinimarianotp.github.io/jogo-blue-lock/veu-pc</p>
+    <p class="info"><a href="../olho-de-vorath/">Jogar aqui no celular</a></p>
+  </div>
+</div>
+
+<figure><img class="jogo" src="jogo.jpg" width="1280" height="720" alt="O herói de capuz diante da catedral, com a espada cravada no caminho"></figure>
+
+<section>
+<h2>Como abrir</h2>
+<ol>
+<li>Clique com o botão direito no arquivo baixado e escolha <b>Extrair tudo</b>.</li>
+<li>Abra a pasta e dê dois cliques em <b>O Veu das Cinzas.exe</b>.</li>
+<li>Se aparecer a tela azul do Windows, clique em <b>Mais informações</b> e em <b>Executar assim mesmo</b>. Ela aparece porque o jogo não tem assinatura digital paga.</li>
+</ol>
+</section>
+
+<section>
+<h2>Teclas</h2>
+<dl>
+<dt>W A S D</dt><dd>andar</dd>
+<dt>Mouse</dt><dd>virar a câmera</dd>
+<dt>Botão esquerdo</dt><dd>atacar, segure para o golpe pesado</dd>
+<dt>Botão direito</dt><dd>defender, na hora exata apara</dd>
+<dt>Espaço</dt><dd>esquivar</dd>
+<dt>E</dt><dd>interagir</dd>
+<dt>R</dt><dd>beber o frasco</dd>
+<dt>Q</dt><dd>arte do elemento</dd>
+<dt>Tab</dt><dd>travar a mira, a roda troca de alvo</dd>
+<dt>Esc</dt><dd>pausa e opções</dd>
+<dt>F11</dt><dd>tela cheia ou janela</dd>
+</dl>
+</section>
+
+<section>
+<h2>Se ficar lento</h2>
+<p>Aperte Esc, abra Opções e depois Imagem, e baixe a qualidade.</p>
+</section>
+</main>
+<script>
+'use strict';
+const PARTES=[{"u":"parte-ae436c14-0.bin","t":60000000,"h":"cf09076ccba64dafb2181fe8878abd917b8c710d104897ca4b36909ba267213c"},{"u":"parte-ae436c14-1.bin","t":60000000,"h":"1f5aff2461c8add6d0a26ef13b1e1535b70bfb173e894968a25c72a3376868cd"},{"u":"parte-ae436c14-2.bin","t":60000000,"h":"1f57e2d603eb5fb90659137c619202687481ff998e0c0f324488dc5f3bd26486"},{"u":"parte-ae436c14-3.bin","t":48801669,"h":"09ce185c7866246a6bf4c1ab4aa1271b67eed8608720bfb579fb1473559a39ce"}];
+const NOME='O-Veu-das-Cinzas-PC.zip';
+const $=id=>document.getElementById(id);
+const total=PARTES.reduce((s,p)=>s+p.t,0);
+if(/iPhone|iPad|Android/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){$('pc').hidden=true;$('cel').hidden=false}
+let pronto=null;
+function diz(t,erro){$('estado').textContent=t;$('estado').className=erro?'erro':''}
+function salva(){const a=document.createElement('a');a.href=pronto;a.download=NOME;document.body.appendChild(a);a.click();a.remove()}
+async function pega(p,antes){
+  for(let vez=1;;vez++){
+    try{
+      const r=await fetch(p.u,{cache:vez>1?'reload':'default'});
+      if(!r.ok)throw new Error('resposta '+r.status);
+      const l=r.body.getReader(),b=[];let n=0;
+      for(;;){const x=await l.read();if(x.done)break;b.push(x.value);n+=x.value.length;mostra(antes+n)}
+      const bl=new Blob(b);
+      if(bl.size!==p.t)throw new Error('incompleto');
+      if(crypto.subtle){
+        const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await bl.arrayBuffer()))].map(v=>v.toString(16).padStart(2,'0')).join('');
+        if(h!==p.h)throw new Error('corrompido');
+      }
+      return bl;
+    }catch(e){
+      if(vez>=4)throw e;
+      diz('A internet falhou. Tentando de novo...');
+      await new Promise(f=>setTimeout(f,1500*vez));
+    }
+  }
+}
+function mostra(n){$('barra').value=n/total;diz('Baixando '+Math.floor(n/1e6)+' de '+Math.round(total/1e6)+' MB. Deixe esta página aberta.')}
+$('botao').onclick=async()=>{
+  if(pronto){salva();return}
+  $('botao').disabled=true;$('barra').hidden=false;
+  try{
+    const b=[];let n=0;
+    for(const p of PARTES){b.push(await pega(p,n));n+=p.t}
+    pronto=URL.createObjectURL(new Blob(b,{type:'application/zip'}));
+    salva();
+    diz('Pronto. O arquivo '+NOME+' está na sua pasta Downloads.');
+    $('botao').textContent='Salvar de novo';
+  }catch(e){diz('Não consegui baixar. Confira a internet e clique de novo.',true)}
+  $('botao').disabled=false;
+};
+$('copiar').onclick=async()=>{
+  const u=location.href.split('#')[0].split('?')[0];
+  try{await navigator.clipboard.writeText(u);$('copiado').textContent='Copiado. Cole no navegador do notebook.'}
+  catch(e){$('copiado').textContent=u}
+};
+</script>
+</body>
+</html>
