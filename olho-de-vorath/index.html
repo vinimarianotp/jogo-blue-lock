@@ -13,6 +13,45 @@
 		<link rel="manifest" href="manifest.json">
 		<link rel="apple-touch-icon" href="apple-touch-icon.png">
 		<link rel="icon" type="image/png" href="icone.png">
+		<script>
+/* SOM NO IPHONE. O Safari cala o som de uma pagina quando a chave lateral esta no silencioso e so deixa tocar depois de um toque.
+   1) pede ao aparelho para tratar o jogo como "reproducao" (igual a um video); 2) toca um silencio em laco no primeiro toque, que e o
+   que faz os iPhones mais antigos aceitarem isso; 3) religa o som sempre que o aparelho o interromper (ligacao, troca de app). */
+(function () {
+	var Orig = window.AudioContext || window.webkitAudioContext;
+	if (!Orig) { return; }
+	var abertos = [], mudo = null;
+	class ComVolta extends Orig {
+		constructor() { super(...arguments); abertos.push(this); }
+	}
+	window.AudioContext = ComVolta;
+	if (window.webkitAudioContext) { window.webkitAudioContext = ComVolta; }
+	function sessao() { try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; } } catch (e) { /* aparelho sem isso */ } }
+	function silencio() {
+		/* WAV de 0,5 s, 8 kHz, mono, 8 bits, todo em silencio */
+		var n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+		function t(o, x) { for (var i = 0; i < x.length; i++) { b[o + i] = x.charCodeAt(i); } }
+		t(0, 'RIFF'); v.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+		v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); t(36, 'data'); v.setUint32(40, n, true);
+		b.fill(128, 44);
+		return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+	}
+	function liga() {
+		sessao();
+		if ((navigator.maxTouchPoints || 0) > 0) {
+			if (!mudo) { mudo = document.createElement('audio'); mudo.setAttribute('playsinline', ''); mudo.loop = true; mudo.preload = 'auto'; mudo.src = silencio(); }
+			if (mudo.paused) { var p = mudo.play(); if (p && p.catch) { p.catch(function () {}); } }
+		}
+		abertos.forEach(function (c) { if (c.state !== 'running' && c.state !== 'closed') { var r = c.resume(); if (r && r.catch) { r.catch(function () {}); } } });
+	}
+	sessao();
+	['touchend', 'pointerup', 'mouseup', 'click', 'keydown'].forEach(function (e) { window.addEventListener(e, liga, { capture: true, passive: true }); });
+	document.addEventListener('visibilitychange', function () {
+		if (document.hidden) { if (mudo) { mudo.pause(); } } else { abertos.forEach(function (c) { if (c.state !== 'closed') { c.resume().catch(function () {}); } }); }
+	});
+	window.OV_SOM = { abertos: abertos, liga: liga };
+})();
+		</script>
 		<style>
 :root {
 	/* margem escolhida pelo jogador (ou a padrao dentro de outro site): ver OV_MARGEM */
@@ -649,7 +688,7 @@ document.getElementById('novidade-fechar').addEventListener('click', function ()
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":70849572,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":72263024,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
