@@ -9,7 +9,7 @@
 //   mistura arquivos de duas versoes. Ao assumir, o cache antigo e apagado.
 // - Pedidos da pagina: primeiro o cache, depois a rede.
 'use strict';
-const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,"h":"18cb8c41e2c49cba"},{"u":"apple-touch-icon.png","t":59816,"h":"770001b5f5cbbc59"},{"u":"icone-512.png","t":351948,"h":"c2ce3c83bc669baf"},{"u":"icone-mascara-512.png","t":413317,"h":"9d5e8db919d6b267"},{"u":"icone.png","t":66976,"h":"76c99bde0826717f"},{"u":"index.audio.position.worklet.js","t":2973,"h":"be33985bc7160d6b"},{"u":"index.audio.worklet.js","t":7298,"h":"5b476a9c9ce642c0"},{"u":"index.html","t":24177,"h":"89871b091dd05b9d"},{"u":"index.js","t":279815,"h":"33c94cb3175f3333"},{"u":"index.pck.parte00.bin","t":31457280,"h":"713acca51a1a4e3a"},{"u":"index.pck.parte01.bin","t":31457280,"h":"4c6d0c246df8f1f5"},{"u":"index.pck.parte02.bin","t":11955488,"h":"5dcf028c699cf0dc"},{"u":"index.wasm.parte00.bin","t":10054758,"h":"2862a06f11ad1579"},{"u":"manifest.json","t":636,"h":"ad8bb01c20fa308b"},{"u":"ov-offline.js","t":4766,"h":"e7aeba4594c326ac"},{"u":"partes.js","t":3044,"h":"305963748cb70bef"},{"u":"versao.js","t":0,"h":""}]};
+const INFO = {"versao":"86049eb83146","arquivos":[{"u":"abertura.jpg","t":128740,"h":"11397ef0a189fc3a"},{"u":"apple-touch-icon.png","t":59816,"h":"770001b5f5cbbc59"},{"u":"dravena.pck.parte00.bin","t":31457280,"h":"0306fdf2f6cb0c45","d":1},{"u":"dravena.pck.parte01.bin","t":19251672,"h":"7ff2fdcb0c8fd39a","d":1},{"u":"icone-512.png","t":351948,"h":"c2ce3c83bc669baf"},{"u":"icone-mascara-512.png","t":413317,"h":"9d5e8db919d6b267"},{"u":"icone.png","t":66976,"h":"76c99bde0826717f"},{"u":"index.audio.position.worklet.js","t":2973,"h":"be33985bc7160d6b"},{"u":"index.audio.worklet.js","t":7298,"h":"5b476a9c9ce642c0"},{"u":"index.html","t":25994,"h":"6b844ad494d2e403"},{"u":"index.js","t":279815,"h":"33c94cb3175f3333"},{"u":"index.pck.parte00.bin","t":31457280,"h":"d3b5cbb16e145aec"},{"u":"index.pck.parte01.bin","t":22081623,"h":"a0863665d93da005"},{"u":"index.wasm.parte00.bin","t":10054758,"h":"2862a06f11ad1579"},{"u":"manifest.json","t":688,"h":"d3355525398c1a70"},{"u":"ov-offline.js","t":6267,"h":"02d3db27bc88fd72"},{"u":"partes.js","t":3221,"h":"4fb7faa9d072dbc3"},{"u":"rito.pck.parte00.bin","t":15557928,"h":"126a4a60fe611437","d":1},{"u":"versao.js","t":0,"h":""}]};
 
 // Olho de Vorath: guarda os arquivos do jogo no aparelho para abrir sem internet.
 // Este arquivo roda em dois lugares: na pagina (primeira abertura, com barra de progresso)
@@ -31,7 +31,10 @@ const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,
 	async function completar(info, base, aoProgredir) {
 		const nome = nomeCache(info.versao);
 		const cache = await g.caches.open(nome);
-		const total = info.arquivos.reduce(function (s, a) { return s + a.t; }, 0);
+		// Pacotes que o jogo pede depois (marca d) nao entram na primeira abertura; se a versao anterior ja
+		// tinha o mesmo pacote guardado, ele vem junto sem baixar de novo.
+		const essenciais = info.arquivos.filter(function (a) { return !a.d; });
+		const total = essenciais.reduce(function (s, a) { return s + a.t; }, 0);
 		let feito = 0;
 		function avisar() {
 			if (aoProgredir) {
@@ -66,7 +69,7 @@ const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,
 		for (const arq of info.arquivos) {
 			const chave = new URL(arq.u, base).href;
 			if (await cache.match(chave)) {
-				feito += arq.t;
+				feito += arq.d ? 0 : arq.t;
 				avisar();
 				continue;
 			}
@@ -81,6 +84,9 @@ const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,
 						break;
 					}
 				}
+			}
+			if (arq.d) {
+				continue;
 			}
 			if (copiado) {
 				feito += arq.t;
@@ -116,6 +122,44 @@ const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,
 		}
 		await cache.put(new URL(CHAVE_LISTA, base).href, new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } }));
 		return nome;
+	}
+
+	// Guarda no aparelho os arquivos de um pacote que o jogo pediu durante a partida.
+	async function guardarPacote(info, base, nomePck, aoProgredir) {
+		const cache = await g.caches.open(nomeCache(info.versao));
+		const lista = info.arquivos.filter(function (a) { return a.d && a.u.indexOf(nomePck) === 0; });
+		const total = lista.reduce(function (s, a) { return s + a.t; }, 0);
+		let feito = 0;
+		for (const arq of lista) {
+			const chave = new URL(arq.u, base).href;
+			if (await cache.match(chave)) {
+				feito += arq.t;
+				continue;
+			}
+			const resp = await buscar(chave, { cache: 'no-cache' });
+			if (!resp.ok) {
+				throw new Error('Falhou ao baixar ' + arq.u + ' (' + resp.status + ')');
+			}
+			const pedacos = [];
+			let n = 0;
+			const leitor = resp.body.getReader();
+			for (;;) {
+				const r = await leitor.read();
+				if (r.done) {
+					break;
+				}
+				pedacos.push(r.value);
+				n += r.value.length;
+				if (aoProgredir) {
+					aoProgredir(feito + n, total);
+				}
+			}
+			if (arq.h && n !== arq.t) {
+				throw new Error('Arquivo incompleto: ' + arq.u);
+			}
+			feito += n;
+			await cache.put(chave, new Response(new Blob(pedacos), { status: 200 }));
+		}
 	}
 
 	// Diz se a versao ja esta inteira no aparelho.
@@ -169,6 +213,7 @@ const INFO = {"versao":"e386791d4224","arquivos":[{"u":"abertura.jpg","t":80696,
 		nomeCache: nomeCache,
 		completar: completar,
 		completo: completo,
+		guardarPacote: guardarPacote,
 		usar: usar,
 		limparAntigos: limparAntigos,
 	};

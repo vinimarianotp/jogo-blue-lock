@@ -3,12 +3,12 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
-		<title>Olho de Vorath</title>
-		<meta name="claude:search" content="Olho de Vorath, jogo de RPG 3D de história para celular, rodando direto no navegador. A pessoa joga com toque na tela, com o aparelho deitado. Tela escura com o olho de um dragão vermelho na abertura.">
+		<title>O Véu das Cinzas</title>
+		<meta name="claude:search" content="O Véu das Cinzas, jogo Soulslike 3D de história para celular, rodando direto no navegador. A pessoa joga com toque na tela, com o aparelho deitado. Cemitério sombrio sob uma catedral de vitral vermelho na abertura.">
 		<meta name="apple-mobile-web-app-capable" content="yes">
 		<meta name="mobile-web-app-capable" content="yes">
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-		<meta name="apple-mobile-web-app-title" content="Olho de Vorath">
+		<meta name="apple-mobile-web-app-title" content="Véu das Cinzas">
 		<meta name="theme-color" content="#050405">
 		<link rel="manifest" href="manifest.json">
 		<link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -649,7 +649,7 @@ document.getElementById('novidade-fechar').addEventListener('click', function ()
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":121751452,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":71936944,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -817,6 +817,61 @@ const engine = new Engine(GODOT_CONFIG);
 			console.warn('Service worker indisponível, o jogo segue pela rede:', e);
 		}
 	}
+
+	// O jogo pede um pacote no meio da partida (scripts/souls/pacotes.gd): baixa, guarda no aparelho e
+	// entrega ao motor como arquivo. aoFim recebe o caminho, ou '' se nao deu.
+	const pacotesPedidos = {};
+	window.ovPacote = function (nome, aoProgredir, aoFim) {
+		if (pacotesPedidos[nome]) {
+			pacotesPedidos[nome].then(aoFim);
+			return;
+		}
+		const arquivo = nome + '.pck';
+		const destino = '/tmp/' + arquivo;
+		pacotesPedidos[nome] = (async function () {
+			const info = window.OV_INFO;
+			if (info && !ovEmMoldura() && window.caches && window.ovOffline) {
+				try {
+					await window.ovOffline.guardarPacote(info, new URL('./', document.baseURI).href, arquivo, function (feito, total) {
+						aoProgredir(feito / Math.max(1, total) * 0.9);
+					});
+				} catch (e) {
+					console.warn('Não deu para guardar o pacote no aparelho, segue pela rede:', e);
+				}
+			}
+			const resp = await window.fetch(arquivo);
+			if (!resp.ok) {
+				throw new Error(arquivo + ' ' + resp.status);
+			}
+			const total = Number(resp.headers.get('Content-Length')) || 0;
+			const leitor = resp.body.getReader();
+			let dados = total ? new Uint8Array(total) : new Uint8Array(0);
+			let n = 0;
+			for (;;) {
+				const r = await leitor.read();
+				if (r.done) {
+					break;
+				}
+				if (n + r.value.length > dados.length) {
+					const maior = new Uint8Array(Math.max(n + r.value.length, dados.length * 2));
+					maior.set(dados.subarray(0, n));
+					dados = maior;
+				}
+				dados.set(r.value, n);
+				n += r.value.length;
+				if (total) {
+					aoProgredir(n / total);
+				}
+			}
+			engine.copyToFS(destino, dados.subarray(0, n));
+			return destino;
+		}()).catch(function (e) {
+			console.error('Pacote ' + nome + ':', e);
+			delete pacotesPedidos[nome];
+			return '';
+		});
+		pacotesPedidos[nome].then(aoFim);
+	};
 
 	const missing = Engine.getMissingFeatures({
 		threads: GODOT_THREADS_ENABLED,
