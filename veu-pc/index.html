@@ -57,7 +57,7 @@ a{color:var(--ouro)}
   <div id="pc">
     <p class="sub">O jogo inteiro no computador, com teclado e mouse.</p>
     <button id="botao" type="button">Baixar para Windows</button>
-    <p class="info">Windows 10 ou 11, 64 bits. 229 MB. Não precisa instalar.</p>
+    <p class="info">Windows 10 ou 11, 64 bits. 230 MB. Não precisa instalar.</p>
     <progress id="barra" max="1" value="0" hidden aria-label="Quanto já baixou"></progress>
     <p id="estado" role="status"></p>
   </div>
@@ -104,7 +104,7 @@ a{color:var(--ouro)}
 </main>
 <script>
 'use strict';
-const PARTES=[{"u":"parte-ae436c14-0.bin","t":60000000,"h":"cf09076ccba64dafb2181fe8878abd917b8c710d104897ca4b36909ba267213c"},{"u":"parte-ae436c14-1.bin","t":60000000,"h":"1f5aff2461c8add6d0a26ef13b1e1535b70bfb173e894968a25c72a3376868cd"},{"u":"parte-ae436c14-2.bin","t":60000000,"h":"1f57e2d603eb5fb90659137c619202687481ff998e0c0f324488dc5f3bd26486"},{"u":"parte-ae436c14-3.bin","t":48801669,"h":"09ce185c7866246a6bf4c1ab4aa1271b67eed8608720bfb579fb1473559a39ce"}];
+const PARTES=[{"u":"parte-52dc1dc3-0.bin","t":60000000,"h":"353a8fb295355c6861317269c7aa5d56b477ac9c66d1a9278e1a9a807d8efcae"},{"u":"parte-52dc1dc3-1.bin","t":60000000,"h":"74e244de6e0828b5068330883d9ce8fc3096896c9fbe02fe8bd17e8cc03753a5"},{"u":"parte-52dc1dc3-2.bin","t":60000000,"h":"d641f81c470da46c4ef0bcce414dec813666d4932e932af07bd530cd9c5094bb"},{"u":"parte-52dc1dc3-3.bin","t":49914244,"h":"9caec616fa331e4efc04b2284846eac7e3c2eabbeed5d39d0ed52d0429ba247c"}];
 const NOME='O-Veu-das-Cinzas-PC.zip';
 const $=id=>document.getElementById(id);
 const total=PARTES.reduce((s,p)=>s+p.t,0);
