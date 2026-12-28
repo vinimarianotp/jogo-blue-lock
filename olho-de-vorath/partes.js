@@ -5,7 +5,7 @@
 // Com a lista vazia ele nao muda nada.
 (function () {
 	'use strict';
-	const PARTES = /*PARTES_INICIO*/{"dravena.pck": {"tamanho": 81598632, "gzip": true, "partes": ["dravena.pck.parte00.bin", "dravena.pck.parte01.bin"]}, "index.pck": {"tamanho": 71936944, "gzip": true, "partes": ["index.pck.parte00.bin", "index.pck.parte01.bin"]}, "index.wasm": {"tamanho": 39514754, "gzip": true, "partes": ["index.wasm.parte00.bin"]}, "rito.pck": {"tamanho": 29367580, "gzip": true, "partes": ["rito.pck.parte00.bin"]}}/*PARTES_FIM*/;
+	const PARTES = /*PARTES_INICIO*/{"dravena.pck": {"tamanho": 88547068, "gzip": true, "partes": ["dravena.pck.parte00.bin", "dravena.pck.parte01.bin"]}, "floresta.pck": {"tamanho": 16199816, "gzip": true, "partes": ["floresta.pck.parte00.bin"]}, "fortaleza.pck": {"tamanho": 19827632, "gzip": true, "partes": ["fortaleza.pck.parte00.bin"]}, "index.pck": {"tamanho": 70814824, "gzip": true, "partes": ["index.pck.parte00.bin", "index.pck.parte01.bin"]}, "index.wasm": {"tamanho": 39514754, "gzip": true, "partes": ["index.wasm.parte00.bin"]}, "rito.pck": {"tamanho": 29353696, "gzip": true, "partes": ["rito.pck.parte00.bin"]}, "vila.pck": {"tamanho": 14929000, "gzip": true, "partes": ["vila.pck.parte00.bin"]}}/*PARTES_FIM*/;
 	const buscar = window.fetch.bind(window);
 	// A casca usa isto para avisar quando o aparelho nao sabe descompactar (iOS antes do 16.4).
 	window.OV_PRECISA_DESCOMPACTAR = Object.keys(PARTES).some(function (nome) {
