@@ -57,7 +57,7 @@ a{color:var(--ouro)}
   <div id="pc">
     <p class="sub">O jogo inteiro no computador, com teclado e mouse.</p>
     <button id="botao" type="button">Baixar para Windows</button>
-    <p class="info">Windows 10 ou 11, 64 bits. 230 MB. Não precisa instalar.</p>
+    <p class="info">Windows 10 ou 11, 64 bits. 249 MB. Não precisa instalar.</p>
     <progress id="barra" max="1" value="0" hidden aria-label="Quanto já baixou"></progress>
     <p id="estado" role="status"></p>
   </div>
@@ -71,6 +71,12 @@ a{color:var(--ouro)}
 
 <figure><img class="jogo" src="jogo.jpg" width="1280" height="720" alt="O herói de capuz diante da catedral, com a espada cravada no caminho"></figure>
 
+<section>
+<h2>Novidades desta versão</h2>
+<p><b>Jornada+.</b> Depois de ver um final, recomece com tudo o que você tem, contra inimigos mais fortes e chefes com golpes novos. A jornada antiga fica guardada.</p>
+<p><b>Asilo da Última Primavera.</b> Uma região nova com um chefe difícil. Depois de ver um final, descanse em qualquer altar e escolha <b>Viajar</b>.</p>
+<p>Já tinha o jogo? Apague o arquivo antigo e abra este. O seu save continua.</p>
+</section>
 <section>
 <h2>Como abrir</h2>
 <ol>
@@ -104,7 +110,7 @@ a{color:var(--ouro)}
 </main>
 <script>
 'use strict';
-const PARTES=[{"u":"parte-52dc1dc3-0.bin","t":60000000,"h":"353a8fb295355c6861317269c7aa5d56b477ac9c66d1a9278e1a9a807d8efcae"},{"u":"parte-52dc1dc3-1.bin","t":60000000,"h":"74e244de6e0828b5068330883d9ce8fc3096896c9fbe02fe8bd17e8cc03753a5"},{"u":"parte-52dc1dc3-2.bin","t":60000000,"h":"d641f81c470da46c4ef0bcce414dec813666d4932e932af07bd530cd9c5094bb"},{"u":"parte-52dc1dc3-3.bin","t":49914244,"h":"9caec616fa331e4efc04b2284846eac7e3c2eabbeed5d39d0ed52d0429ba247c"}];
+const PARTES=[{"u":"parte-1964b2c9-0.bin","t":60000000,"h":"7f021c3f1438097ae18ab630eddc3b3915f324e79a7251b87f2fe2f96b8975a3"},{"u":"parte-1964b2c9-1.bin","t":60000000,"h":"47b66bf46fbc87098a8e04c687687a114c248b65d81e55ba2d067c91c80c1459"},{"u":"parte-1964b2c9-2.bin","t":60000000,"h":"a6605e4684692fbea94daeaa49bfb6351c0a31f96b8706224b3e1362a00dbfc4"},{"u":"parte-1964b2c9-3.bin","t":60000000,"h":"a43becfeccd6c243cc2b199eb25b11277e50a80922da1c2a7fcdfc3c9ba16aec"},{"u":"parte-1964b2c9-4.bin","t":8642578,"h":"9a4b3e1ce25a6be65db6b847430a84a1dd5159c1cc1954c964ca5aa1d5524941"}];
 const NOME='O-Veu-das-Cinzas-PC.zip';
 const $=id=>document.getElementById(id);
 const total=PARTES.reduce((s,p)=>s+p.t,0);
