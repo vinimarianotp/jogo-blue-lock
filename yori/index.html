@@ -98,13 +98,25 @@ var cima=0;
 <script src="partes.js"></script>
 <script>
 const msg=document.getElementById('msg'),sub=document.getElementById('sub'),barra=document.querySelector('#barra i'),capa=document.getElementById('capa'),botao=document.getElementById('jogar');
-const total=Object.values(PARTES).flat().reduce((a,p)=>a+p.b,0);let baixado=0;
+const soma=l=>l.reduce((a,p)=>a+p.b,0),total=soma(PARTES['index.pck'].concat(PARTES['index.wasm']));let baixado=0;
+/* regioes da versao 2: segundo pacote. Em segundo plano ele so vai para o cofre do aparelho (sem ocupar memoria); entra na memoria quando
+   a pessoa chega numa regiao (o jogo marca YORI_QUERO). O jogo le YORI_EXTRA: ate 1 = baixando, 1.5 = guardado, 2 = na memoria, -1 = falhou */
+if(PARTES['extra.pck'])window.YORI_EXTRA=0.001;
+async function cofreTem(f){try{return !!(await(await caches.open(COFRE)).match(f));}catch(e){return false;}}
+async function baixarExtra(motor){const partes=PARTES['extra.pck'];if(!partes)return;const t=soma(partes),durma=s=>new Promise(r=>setTimeout(r,s));let n=0;
+  if(window.YORI_FORA&&window.caches)for(const p of partes){
+    for(let k=0;k<60&&!window.YORI_QUERO;k++){try{if(!await cofreTem(p.f)){const r=await fetchOriginal(p.f);if(!r.ok)throw new Error(r.status);await(await caches.open(COFRE)).put(p.f,r);}break;}catch(e){await durma(8000);}}
+    if(window.YORI_QUERO)break;n+=p.b;window.YORI_EXTRA=Math.min(n/t,1)*0.99;}
+  if(n>=t)window.YORI_EXTRA=1.5;
+  while(!window.YORI_QUERO)await durma(250);
+  for(;;){try{let m=0;const pronto=n>=t;const b=await baixar('extra.pck',k=>{m+=k;if(!pronto)window.YORI_EXTRA=Math.max(0.001,Math.min(m/t,1)*0.99);}).arrayBuffer();motor.copyToFS('/tmp/extra.pck',b);window.YORI_EXTRA=2;return;}
+    catch(e){console.warn('regioes',e);window.YORI_EXTRA=-1;await durma(8000);window.YORI_EXTRA=0.001;}}}
 function falha(t){msg.textContent='Não deu para abrir o jogo';sub.textContent=t+' Feche a página e abra de novo.';console.error(t);}
 /* cada arquivo grande vem em pedacos compactados: baixa em ordem e entrega ao motor ja aberto */
-function baixar(nome){
+function baixar(nome,conta){
   const partes=PARTES[nome];
   const fonte=new ReadableStream({async start(c){try{for(const p of partes){let r=null;for(let k=0;k<4&&!r;k++){try{const x=await pegar(p.f);if(x.ok)r=x;else throw new Error(x.status);}catch(e){if(k===3)throw e;await new Promise(z=>setTimeout(z,800*(k+1)));}}
-      const l=r.body.getReader(),guarda=r.novo?[]:null;for(;;){const v=await l.read();if(v.done)break;if(guarda)guarda.push(v.value);baixado+=v.value.length;const q=Math.min(baixado/total,1);barra.style.width=(q*100).toFixed(1)+'%';msg.textContent='Baixando o jogo '+Math.floor(q*100)+'%';c.enqueue(v.value);}if(guarda)await guardar(p.f,p.b,guarda);}
+      const l=r.body.getReader(),guarda=r.novo?[]:null;for(;;){const v=await l.read();if(v.done)break;if(guarda)guarda.push(v.value);if(conta)conta(v.value.length);else{baixado+=v.value.length;const q=Math.min(baixado/total,1);barra.style.width=(q*100).toFixed(1)+'%';msg.textContent='Baixando o jogo '+Math.floor(q*100)+'%';}c.enqueue(v.value);}if(guarda)await guardar(p.f,p.b,guarda);}
     limpar();
     c.close();}catch(e){c.error(e);}}});
   return new Response(fonte.pipeThrough(new DecompressionStream('gzip')),{status:200,headers:{'Content-Type':nome.endsWith('.wasm')?'application/wasm':'application/octet-stream','Content-Length':String(TAMANHO[nome])}});
@@ -130,7 +142,7 @@ window.fetch=function(u,o){const n=String(u&&u.url||u).split('?')[0].split('/').
   pronto.then(function(){
     msg.textContent='Tudo pronto';sub.textContent=window.YORI_DICA||'Toque para começar. O som liga junto.';document.getElementById('barra').style.display='none';botao.style.display='block';
     botao.onclick=function(){botao.style.display='none';msg.textContent='Abrindo Elyndor';sub.textContent='';
-      setTimeout(function(){motor.start({args:['--main-pack','index.pck'].concat(GODOT_CONFIG.args||[]),canvas:document.getElementById('canvas'),onExit:function(){location.reload();}}).then(function(){capa.style.opacity=0;setTimeout(function(){capa.remove();},600);document.getElementById('canvas').focus();},function(e){falha(String(e&&e.message||e));});},60);};
+      setTimeout(function(){motor.start({args:['--main-pack','index.pck'].concat(GODOT_CONFIG.args||[]),canvas:document.getElementById('canvas'),onExit:function(){location.reload();}}).then(function(){setTimeout(function(){baixarExtra(motor);},4000);capa.style.opacity=0;setTimeout(function(){capa.remove();},600);document.getElementById('canvas').focus();},function(e){falha(String(e&&e.message||e));});},60);};
     if(/[?&]auto/.test(location.search))botao.onclick();
   },function(e){falha(String(e&&e.message||e));});
 })();
