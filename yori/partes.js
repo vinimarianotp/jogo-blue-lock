@@ -1,0 +1,3 @@
+const PARTES={"index.pck": [{"f": "index.pck.00.f49b30c6.bin", "b": 29360128}, {"f": "index.pck.01.1c030df2.bin", "b": 29360128}, {"f": "index.pck.02.1baf91f3.bin", "b": 29360128}, {"f": "index.pck.03.84ce07c6.bin", "b": 16758120}], "index.wasm": [{"f": "index.wasm.00.b67c2b0c.bin", "b": 9595792}]};
+const TAMANHO={"index.pck": 137872292, "index.wasm": 32012415};
+const GODOT_CONFIG={"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":137872292,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
